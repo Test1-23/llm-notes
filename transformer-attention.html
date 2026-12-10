@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transformer 注意力：从原始公式到 2026 的变体图谱</title>
+<style>
+  :root{
+    --paper:#f6f4ee;
+    --paper-2:#efece3;
+    --card:#fffdf8;
+    --ink:#15171c;
+    --ink-2:#3c414b;
+    --muted:#71767f;
+    --line:#ddd8cc;
+    --line-2:#c9c2b2;
+    --accent:#b23a1e;
+    --accent-soft:#f3e3dc;
+    --blue:#1f4e79;
+    --blue-soft:#e2ebf3;
+    --green:#2f6b4f;
+    --gold:#8a6a1f;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+    --serif:"Songti SC","Noto Serif SC",Georgia,"Times New Roman",serif;
+    --sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:var(--sans);font-size:16px;line-height:1.75;
+    -webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(rgba(0,0,0,.025) 1px,transparent 1px);
+    background-size:22px 22px;
+  }
+  a{color:var(--blue);text-decoration:none;border-bottom:1px solid rgba(31,78,121,.25)}
+  a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--accent),#d9884a);z-index:100}
+
+  /* ---------- layout ---------- */
+  .shell{display:grid;grid-template-columns:250px minmax(0,1fr);gap:0;max-width:1400px;margin:0 auto}
+  aside{
+    position:sticky;top:0;height:100vh;padding:34px 22px 30px 30px;
+    border-right:1px solid var(--line);display:flex;flex-direction:column;gap:18px;
+  }
+  .brand{font-family:var(--serif);font-size:15px;letter-spacing:.06em;color:var(--muted);line-height:1.5}
+  .brand b{display:block;color:var(--ink);font-size:17px;letter-spacing:.02em}
+  nav{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+  nav a{
+    border:0;color:var(--ink-2);font-size:13.5px;padding:7px 10px;border-radius:6px;
+    display:flex;gap:10px;align-items:baseline;transition:.18s;
+  }
+  nav a span{font-family:var(--mono);font-size:11px;color:var(--line-2);transition:.18s}
+  nav a:hover{background:var(--paper-2);color:var(--ink)}
+  nav a.active{background:var(--ink);color:var(--card)}
+  nav a.active span{color:#c9b9a8}
+  .side-note{margin-top:auto;font-size:11.5px;color:var(--muted);line-height:1.7;border-top:1px solid var(--line);padding-top:14px}
+
+  main{padding:0 56px 120px;min-width:0}
+
+  /* ---------- hero ---------- */
+  header{padding:78px 0 40px;border-bottom:1px solid var(--line);position:relative}
+  .kicker{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin-bottom:18px}
+  h1{font-family:var(--serif);font-weight:600;font-size:clamp(30px,4.4vw,46px);line-height:1.25;margin:0 0 18px;letter-spacing:-.01em}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:17px;color:var(--ink-2);max-width:64ch;margin:0 0 26px;line-height:1.8}
+  .meta{display:flex;flex-wrap:wrap;gap:8px 22px;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+  .meta b{color:var(--ink);font-weight:600}
+
+  /* ---------- search ---------- */
+  .searchbar{margin:26px 0 0;display:flex;align-items:center;gap:10px;max-width:520px;
+    background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 14px;
+    box-shadow:0 1px 0 rgba(0,0,0,.02)}
+  .searchbar:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px rgba(21,23,28,.06)}
+  .searchbar svg{flex:0 0 auto;opacity:.45}
+  .searchbar input{border:0;outline:0;background:transparent;font:inherit;font-size:14px;color:var(--ink);width:100%}
+  .searchbar kbd{font-family:var(--mono);font-size:10.5px;color:var(--muted);border:1px solid var(--line);
+    border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:var(--paper)}
+  .hits{font-family:var(--mono);font-size:11px;color:var(--muted);margin:8px 2px 0;min-height:16px}
+
+  /* ---------- sections ---------- */
+  section{padding:66px 0 10px;scroll-margin-top:24px}
+  .sec-head{display:flex;align-items:baseline;gap:16px;margin-bottom:8px}
+  .sec-num{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.1em;padding-top:6px}
+  h2{font-family:var(--serif);font-weight:600;font-size:clamp(23px,2.6vw,30px);margin:0;letter-spacing:-.005em}
+  .sec-sub{color:var(--muted);font-size:14px;max-width:70ch;margin:6px 0 30px 0}
+  h3{font-family:var(--sans);font-size:15px;font-weight:650;letter-spacing:.02em;margin:38px 0 16px;
+     display:flex;align-items:center;gap:10px;color:var(--ink)}
+  h3 .tag{font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.08em;color:var(--muted);
+     border:1px solid var(--line);border-radius:99px;padding:2px 8px;background:var(--card)}
+  h3::after{content:"";flex:1;height:1px;background:var(--line);margin-left:4px}
+  p{margin:0 0 14px}
+
+  /* ---------- formula ---------- */
+  .formula-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:34px 30px 26px;
+    text-align:center;margin:6px 0 24px;position:relative;overflow:hidden}
+  .formula-card::before{content:"attention";position:absolute;top:-18px;right:12px;font-family:var(--mono);
+    font-size:64px;color:rgba(0,0,0,.028);letter-spacing:-.04em;pointer-events:none}
+  .formula{font-family:var(--serif);font-size:clamp(19px,2.4vw,27px);line-height:2;white-space:nowrap;overflow-x:auto;padding:6px 0}
+  .fn{font-style:italic}
+  .frac{display:inline-flex;flex-direction:column;vertical-align:-0.55em;margin:0 .18em;text-align:center;font-size:.78em}
+  .frac .num{padding:0 .3em;border-bottom:1px solid var(--ink-2);line-height:1.5}
+  .frac .den{padding:0 .3em;line-height:1.6}
+  .formula-note{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:16px;letter-spacing:.02em}
+
+  .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:22px 0 8px}
+  .qvk{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .qvk .k{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--accent);margin-bottom:6px}
+  .qvk .d{font-size:13.5px;color:var(--ink-2);line-height:1.65}
+
+  .callout{border-left:3px solid var(--accent);background:linear-gradient(90deg,var(--accent-soft),transparent 85%);
+    padding:16px 20px;border-radius:0 8px 8px 0;margin:24px 0;font-size:14.5px;color:var(--ink-2)}
+  .callout b{color:var(--ink)}
+  .callout.blue{border-color:var(--blue);background:linear-gradient(90deg,var(--blue-soft),transparent 85%)}
+
+  /* ---------- timeline ---------- */
+  .tl{position:relative;margin:10px 0 0;padding-left:0}
+  .tl::before{content:"";position:absolute;left:92px;top:8px;bottom:8px;width:1px;background:var(--line-2)}
+  .tl-item{display:grid;grid-template-columns:92px 1fr;position:relative;padding:0 0 22px 0}
+  .tl-year{font-family:var(--mono);font-size:12.5px;color:var(--muted);padding-right:24px;text-align:right;padding-top:9px;letter-spacing:.02em}
+  .tl-body{position:relative;margin-left:26px;background:var(--card);border:1px solid var(--line);border-radius:9px;
+    padding:12px 16px;transition:.2s}
+  .tl-body::before{content:"";position:absolute;left:-32px;top:16px;width:9px;height:9px;border-radius:50%;
+    background:var(--paper);border:2px solid var(--line-2);transition:.2s}
+  .tl-item:hover .tl-body{border-color:var(--line-2);transform:translateX(2px)}
+  .tl-item:hover .tl-body::before{border-color:var(--accent);background:var(--accent)}
+  .tl-title{font-weight:650;font-size:14.5px;display:flex;flex-wrap:wrap;gap:10px;align-items:baseline}
+  .tl-title .org{font-family:var(--mono);font-size:10.5px;color:var(--muted);font-weight:400;letter-spacing:.03em}
+  .tl-desc{font-size:13.5px;color:var(--ink-2);margin-top:4px;line-height:1.65}
+  .tl-item.hit .tl-body{border-color:var(--accent);box-shadow:0 0 0 3px rgba(178,58,30,.08)}
+
+  .chip{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.06em;
+    padding:1.5px 7px;border-radius:99px;border:1px solid transparent;line-height:1.6}
+  .c-found{background:#f0e6d2;color:#7a5a1c}
+  .c-eff{background:#e3ecf5;color:#1f4e79}
+  .c-long{background:#e0efe6;color:#2f6b4f}
+  .c-arch{background:#ece4f2;color:#5c3a7a}
+  .c-sys{background:#f6e2dd;color:#9c3a22}
+
+  /* ---------- variant cards ---------- */
+  .filters{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 6px}
+  .filters button{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);
+    padding:5px 12px;border-radius:99px;cursor:pointer;transition:.16s}
+  .filters button:hover{border-color:var(--ink-2)}
+  .filters button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:14px;margin:16px 0 4px}
+  .vcard{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:16px 17px 14px;
+    display:flex;flex-direction:column;gap:8px;transition:.2s;position:relative}
+  .vcard:hover{border-color:var(--line-2);transform:translateY(-2px);box-shadow:0 6px 20px -12px rgba(0,0,0,.25)}
+  .vcard .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .vcard h4{margin:0;font-size:15px;font-weight:650;line-height:1.4}
+  .vcard .yr{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap;padding-top:3px}
+  .vcard .org{font-family:var(--mono);font-size:10.5px;color:var(--muted);letter-spacing:.02em}
+  .vcard p{font-size:13.2px;color:var(--ink-2);margin:0;line-height:1.68}
+  .vcard .cost{font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px;margin-top:auto}
+  .vcard .cost b{color:var(--accent);font-weight:600;font-family:var(--mono);font-size:10px;letter-spacing:.06em;margin-right:6px}
+  .vcard .ref a{font-family:var(--mono);font-size:10.5px;border:0;color:var(--blue);opacity:.75;white-space:nowrap}
+  .vcard .ref a::before{content:"·";color:var(--line-2);margin:0 5px 0 2px;opacity:1}
+  .vcard .ref a:hover{opacity:1;color:var(--accent)}
+  .vcard.dim{display:none}
+
+  /* ---------- table ---------- */
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:11px;background:var(--card);margin:18px 0 8px}
+  table{border-collapse:collapse;width:100%;font-size:13px;min-width:720px}
+  thead th{text-align:left;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--muted);font-weight:500;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--paper-2);position:sticky;top:0}
+  tbody td{padding:11px 14px;border-bottom:1px solid rgba(0,0,0,.045);vertical-align:top;color:var(--ink-2)}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:rgba(0,0,0,.015)}
+  td.name{color:var(--ink);font-weight:600;white-space:nowrap}
+  td.mono{font-family:var(--mono);font-size:11.5px;white-space:nowrap}
+  .stars{color:var(--gold);letter-spacing:1px;font-size:11px;white-space:nowrap}
+  .stars i{color:var(--line-2);font-style:normal}
+
+  /* ---------- paradigm / selection ---------- */
+  .paradigm{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:20px 0}
+  .pcard{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:18px}
+  .pcard .n{font-family:var(--mono);font-size:10.5px;color:var(--accent);letter-spacing:.1em;margin-bottom:8px}
+  .pcard h4{margin:0 0 6px;font-size:14.5px}
+  .pcard p{font-size:13px;color:var(--ink-2);margin:0}
+
+  ul.clean{list-style:none;padding:0;margin:16px 0}
+  ul.clean li{position:relative;padding:0 0 14px 24px;font-size:14.3px;color:var(--ink-2)}
+  ul.clean li::before{content:"";position:absolute;left:2px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.7}
+  ul.clean li b{color:var(--ink)}
+
+  .refs{columns:2;column-gap:38px;font-size:12.8px;color:var(--ink-2);margin-top:8px}
+  .refs li{break-inside:avoid;margin-bottom:10px;line-height:1.55}
+  @media(max-width:760px){.refs{columns:1}}
+
+  footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+
+  #top{position:fixed;right:26px;bottom:26px;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);cursor:pointer;font-size:15px;opacity:0;pointer-events:none;transition:.25s;
+    box-shadow:0 4px 16px -8px rgba(0,0,0,.3)}
+  #top.on{opacity:1;pointer-events:auto}
+
+  @media(max-width:960px){
+    .shell{grid-template-columns:1fr}
+    aside{position:sticky;top:0;height:auto;z-index:20;background:rgba(246,244,238,.94);backdrop-filter:blur(8px);
+      border-right:0;border-bottom:1px solid var(--line);padding:12px 18px;flex-direction:row;align-items:center;gap:16px;overflow-x:auto}
+    .brand{display:none}
+    nav{flex-direction:row;gap:4px;margin:0}
+    nav a{white-space:nowrap;font-size:12.5px;padding:4px 9px}
+    nav a span{display:none}
+    .side-note{display:none}
+    main{padding:0 20px 90px}
+    header{padding:44px 0 30px}
+    .tl::before{left:60px}
+    .tl-item{grid-template-columns:60px 1fr}
+    .tl-year{font-size:10.5px;padding-right:14px}
+    .tl-body{margin-left:18px}
+    .tl-body::before{left:-24px}
+  }
+  @media print{
+    aside,#progress,#top,.searchbar,.filters{display:none}
+    .shell{display:block}
+    main{padding:0}
+    .vcard,.tl-body{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div class="shell">
+
+<aside>
+  <div class="brand">
+    <b>注意力图谱</b>
+    Attention Atlas · 2014–2026
+  </div>
+  <nav id="toc">
+    <a href="#origin"><span>01</span>原始注意力</a>
+    <a href="#timeline"><span>02</span>时间线</a>
+    <a href="#variants"><span>03</span>变体图谱</a>
+    <a href="#complexity"><span>04</span>复杂度与取舍</a>
+    <a href="#selection"><span>05</span>选型与趋势</a>
+    <a href="#refs"><span>06</span>参考文献</a>
+  </nav>
+  <div class="side-note">
+    页面内容为技术综述，年份以论文首次公开（arXiv / 会议）为准；模型发布时间另注。<br><br>
+    共 32 个时间线节点 · 41 个变体条目
+  </div>
+</aside>
+
+<main>
+
+<header>
+  <div class="kicker">Technical Brief / Attention Mechanisms</div>
+  <h1>Transformer 注意力：<br>从一行公式到 <em>一张变体地图</em></h1>
+  <p class="lede">
+    2017 年那行 softmax(QKᵀ/√d)V 几乎定义了此后所有大模型的表达方式，也定义了此后所有效率工作要打的靶子。
+    这份整理把注意力的演进拆成三部分：<strong>原始形式到底在算什么</strong>、<strong>三十余个变体各自放弃了什么</strong>、<strong>以及它们串起来的时间线</strong>。
+  </p>
+  <div class="meta">
+    <span>范围 <b>2014 – 2026</b></span>
+    <span>条目 <b>32 个节点 / 41 个变体</b></span>
+    <span>视角 <b>表达力 · 复杂度 · 硬件</b></span>
+  </div>
+
+  <div class="searchbar">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="q" type="search" placeholder="检索：RoPE、稀疏、KV cache、Mamba、2025 …" autocomplete="off">
+    <kbd>/</kbd>
+  </div>
+  <div class="hits" id="hits"></div>
+</header>
+
+<!-- ================= 1 ================= -->
+<section id="origin">
+  <div class="sec-head"><div class="sec-num">01</div><h2>原始注意力：一次可微的软检索</h2></div>
+  <p class="sec-sub">在成为「唯一的基本运算」之前，注意力只是 seq2seq 里帮助解码器对齐源句的辅助模块。Transformer 的关键动作不是发明注意力，而是删掉了循环与卷积，让注意力独自承担序列建模。</p>
+
+  <div class="formula-card">
+    <div class="formula">
+      <span class="fn">Attention</span>(Q, K, V) =
+      <span class="fn">softmax</span>(
+      <span class="frac"><span class="num">Q K<sup>T</sup></span><span class="den">√d<sub>k</sub></span></span>
+      ) V
+    </div>
+    <div class="formula-note">Vaswani et al., 2017 · 单头；多头版本为 Concat(head₁…head_h) W<sup>O</sup></div>
+  </div>
+
+  <div class="grid-3">
+    <div class="qvk"><div class="k">Q — QUERY</div><div class="d">「我在找什么」。由当前 token 的表示线性投影而来，是检索的发起方。</div></div>
+    <div class="qvk"><div class="k">K — KEY</div><div class="d">「我有什么可被找到」。所有历史 token 的索引；q·k 点积就是匹配分数。</div></div>
+    <div class="qvk"><div class="k">V — VALUE</div><div class="d">「我实际携带的内容」。匹配分数经 softmax 归一化后，对 V 做加权求和。</div></div>
+  </div>
+
+  <h3>三个容易被跳过的细节<span class="tag">WHY IT WORKS</span></h3>
+  <p><b>1. 为什么除以 √d<sub>k</sub>。</b>若 q、k 各维独立、均值 0 方差 1，则点积的方差是 d<sub>k</sub>。d<sub>k</sub> 一大，logits 尺度就大，softmax 迅速饱和成 one-hot，梯度趋近于 0。除以 √d<sub>k</sub> 把方差拉回 1，让注意力分布保持在「可学习」的温度区间。</p>
+  <p><b>2. 为什么是 softmax 而不是别的归一化。</b>softmax 同时给了两样东西：非负权重，以及随 logits 差指数放大的<em>锐利选择</em>。后者正是「精确检索」能力的来源——也是后来线性注意力最难补回的部分。</p>
+  <p><b>3. 多头不是简单的并行。</b>把 d<sub>model</sub> 切成 h 份，每个头在更低维的子空间里学习一种关系（句法依存、指代、局部位置、复制…），再拼接投影。总 FLOPs 与单头全维大致相当，但表达被分解成多个「关系通道」。</p>
+
+  <div class="callout">
+    <b>复杂性是结构性的，不是实现问题。</b>序列长 n、模型维 d 时，训练时间 O(n²d)、注意力矩阵显存 O(n²)；自回归解码每生成一个 token 都要重读全部 KV cache，O(n·d) 的显存带宽。
+    这三个数字，就是此后所有变体要打的三个靶子：<b>训练算力、解码显存、长上下文泛化</b>。
+  </div>
+
+  <h3>被继承的假设，与被打破的假设<span class="tag">FRAME</span></h3>
+  <ul class="clean">
+    <li><b>全配对（all-to-all）</b>——每个 token 与每个 token 计算相似度。被稀疏/局部注意力打破。</li>
+    <li><b>softmax 核</b>——相似度必须经过指数归一化。被线性/核方法打破（换成可结合的特征映射）。</li>
+    <li><b>显式存储历史</b>——历史以 K/V 形式原样保留。被 SSM/递归方法打破（历史压成固定状态）。</li>
+    <li><b>位置靠外部编码</b>——位置由正弦编码或 RoPE 注入。正被 NoPE、交错位置、以及注意力模式本身部分打破。</li>
+  </ul>
+</section>
+
+<!-- ================= 2 ================= -->
+<section id="timeline">
+  <div class="sec-head"><div class="sec-num">02</div><h2>时间线：十二年，五次转向</h2></div>
+  <p class="sec-sub">按首次公开时间排列。颜色标签：<span class="chip c-found">奠基</span> <span class="chip c-eff">效率</span> <span class="chip c-long">长上下文</span> <span class="chip c-arch">架构/应用</span> <span class="chip c-sys">系统</span></p>
+
+  <div class="tl" id="tl">
+
+    <div class="tl-item"><div class="tl-year">2014.09</div><div class="tl-body">
+      <div class="tl-title">Bahdanau 加性注意力 <span class="org">Bahdanau et al. · arXiv:1409.0473</span><span class="chip c-found">奠基</span></div>
+      <div class="tl-desc">让解码器在翻译每个词时「回看」源句的相关片段，用一个小 MLP 打分。注意力的第一次登场，是为了解决固定长度向量的信息瓶颈。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2015.08</div><div class="tl-body">
+      <div class="tl-title">Luong 乘性注意力 <span class="org">Luong et al. · arXiv:1508.04025</span><span class="chip c-found">奠基</span></div>
+      <div class="tl-desc">系统比较 dot / general / concat 三种打分函数与 global / local 两种范围。点积形式胜出，直接通向 Transformer。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2017.06</div><div class="tl-body">
+      <div class="tl-title">Transformer 自注意力 <span class="org">Vaswani et al. · arXiv:1706.03762</span><span class="chip c-found">奠基</span></div>
+      <div class="tl-desc">删掉循环，用缩放点积自注意力 + 残差 + LayerNorm 堆叠。并行训练、长程直接连接、可扩展——大模型时代的起点。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2018–19</div><div class="tl-body">
+      <div class="tl-title">GPT / BERT：预训练范式 <span class="org">OpenAI · Google</span><span class="chip c-arch">架构</span></div>
+      <div class="tl-desc">Decoder-only 与 Encoder-only 两条路线确立。注意力从「组件」变成「基座」，规模竞赛开始。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2019.01</div><div class="tl-body">
+      <div class="tl-title">Transformer-XL：段递归 + 相对位置 <span class="org">Dai et al. · arXiv:1901.02860</span><span class="chip c-long">长上下文</span></div>
+      <div class="tl-desc">缓存上一段的状态并重用，打破定长上下文；同时用相对位置编码替代绝对位置，长程泛化更好。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2019.04</div><div class="tl-body">
+      <div class="tl-title">Sparse Transformer <span class="org">Child et al. · OpenAI · arXiv:1904.10509</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">把 n×n 注意力矩阵按固定模式因子化（局部窗口 + 跨步列），复杂度降到 O(n√n)。第一次证明「不看全」也能不掉点。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2019.11</div><div class="tl-body">
+      <div class="tl-title">MQA 多查询注意力 <span class="org">Shazeer · arXiv:1911.02150</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">所有头共享一组 K/V，KV cache 缩小 h 倍，解码带宽大幅下降。代价是质量略损，为 GQA 埋下伏笔。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2020.01</div><div class="tl-body">
+      <div class="tl-title">Reformer：LSH 注意力 + 可逆层 <span class="org">Kitaev et al. · Google · arXiv:2001.04451</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">用局部敏感哈希把相似向量分到同桶，只在桶内算注意力；可逆残差让激活显存不再随层数线性增长。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2020.04</div><div class="tl-body">
+      <div class="tl-title">Longformer / BigBird：滑窗 + 全局 <span class="org">AllenAI · Google · arXiv:2004.05150 / 2007.14062</span><span class="chip c-long">长上下文</span></div>
+      <div class="tl-desc">滑动窗口负责局部语境，少量全局 token 负责长程汇聚。BigBird 进一步用「窗口 + 随机 + 全局」给出线性复杂度的理论逼近保证。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2020.06</div><div class="tl-body">
+      <div class="tl-title">Linformer / Performer / 线性 Transformer <span class="org">FAIR · Google · Idiap</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">三条降低复杂度的路线同日而语：低秩投影（Linformer）、随机特征近似 softmax 核（Performer）、利用矩阵结合律改写为 φ(Q)(φ(K)ᵀV)（Katharopoulos）。线性注意力的理论起点。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2020.10</div><div class="tl-body">
+      <div class="tl-title">ViT / DETR：注意力出圈 <span class="org">Google · arXiv:2010.11929 / 2005.12872</span><span class="chip c-arch">架构</span></div>
+      <div class="tl-desc">图像切块后当 token 处理；DETR 用交叉注意力直接做集合预测。自此「注意力」不再专属于语言。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2021.03</div><div class="tl-body">
+      <div class="tl-title">Swin Transformer：移位窗口 <span class="org">Microsoft · arXiv:2103.14030</span><span class="chip c-arch">架构</span></div>
+      <div class="tl-desc">窗口内注意力 + 逐层移位，让信息在窗口间流动，把视觉注意力的复杂度降到线性。分层设计影响了一代视觉骨干。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2021.04</div><div class="tl-body">
+      <div class="tl-title">RoPE 旋转位置编码 <span class="org">Su et al. · arXiv:2104.09864</span><span class="chip c-arch">架构</span></div>
+      <div class="tl-desc">用旋转矩阵把相对位置写进 q·k 的内积，天然具备相对性与可插值性。今天几乎所有开源大模型的位置方案。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2021.08</div><div class="tl-body">
+      <div class="tl-title">ALiBi / FNet <span class="org">Facebook AI · Google</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">ALiBi 用线性距离惩罚替代位置嵌入，训练短、测试长；FNet 干脆用 FFT 替换自注意力，O(n log n)，质量略降但速度快一个量级。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2022.05</div><div class="tl-body">
+      <div class="tl-title">FlashAttention：IO 感知的精确注意力 <span class="org">Dao et al. · arXiv:2205.14135</span><span class="chip c-sys">系统</span></div>
+      <div class="tl-desc">不改变数学，只改变数据搬运：分块放进 SRAM，避免把 n×n 矩阵写回 HBM。训练提速 2–4 倍、显存大降。此后所有长上下文都建立在它之上。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2022.06</div><div class="tl-body">
+      <div class="tl-title">Hyena：隐式长卷积 <span class="org">Stanford · arXiv:2206.08853</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">用可学习的长卷积核 + 门控交替堆叠，亚二次复杂度，在长序列上追平注意力。非注意力路线的第一次严肃挑战。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2023.05</div><div class="tl-body">
+      <div class="tl-title">GQA 分组查询注意力 <span class="org">Ainslie et al. · arXiv:2305.13245</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">折中方案：h 个查询头分成 g 组，组内共享 K/V。质量接近 MHA、缓存接近 MQA，成为 Llama 2/3、Mistral 的默认配置。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2023.07</div><div class="tl-body">
+      <div class="tl-title">RetNet：三态归一的保留机制 <span class="org">Microsoft · arXiv:2307.08621</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">同一套权重支持并行训练、递归解码、分块推理三种模式，解码 O(1)。「训练像 Transformer、推理像 RNN」的模板。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2023.09</div><div class="tl-body">
+      <div class="tl-title">Ring Attention / YaRN / StreamingLLM <span class="org">UC Berkeley · Nous · MIT</span><span class="chip c-long">长上下文</span></div>
+      <div class="tl-desc">Ring 把序列切块在设备间环形传递 K/V，支撑百万级上下文训练；YaRN 用频率缩放把 4K 模型推到 128K；StreamingLLM 发现保留「attention sink」即可无限流式生成。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2023.12</div><div class="tl-body">
+      <div class="tl-title">Mamba：选择性状态空间 <span class="org">Gu &amp; Dao · arXiv:2312.00752</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">让 SSM 的参数随输入变化，从而「选择性地记住或遗忘」。训练 O(n)、解码 O(1)，在语言建模上首次与同规模 Transformer 打平。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2024.02</div><div class="tl-body">
+      <div class="tl-title">Griffin / Jamba：混合栈登场 <span class="org">DeepMind · AI21 · arXiv:2402.19427 / 2403.19887</span><span class="chip c-long">长上下文</span></div>
+      <div class="tl-desc">Griffin 用门控线性递归 + 局部注意力；Jamba 把 Transformer 与 Mamba 层交错，256K 上下文。业界开始承认：纯线性不够，纯注意力太贵。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2024.05</div><div class="tl-body">
+      <div class="tl-title">MLA 多头潜注意力 <span class="org">DeepSeek-V2 · arXiv:2405.04434</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">把每头的 K/V 联合压成一个低维潜向量，推理时按需上投影；配合解耦 RoPE 保持外推。KV cache 降到约十分之一，被 DeepSeek-V3、Kimi K2 等沿用。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2024.05</div><div class="tl-body">
+      <div class="tl-title">Mamba-2 / SSD <span class="org">Dao &amp; Gu · arXiv:2405.21060</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">证明 SSM 与注意力同属「半可分矩阵」一族，把状态空间计算写成可跑 Tensor Core 的矩阵乘法，速度大幅提升。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2024.10</div><div class="tl-body">
+      <div class="tl-title">Differential Transformer / YOCO <span class="org">Microsoft · arXiv:2410.05258</span><span class="chip c-arch">架构</span></div>
+      <div class="tl-desc">差分注意力用两组注意力图相减，抵消 sink 与背景噪声，长上下文检索与抗幻觉提升；YOCO 只缓存一层 KV，跨层复用。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2024.12</div><div class="tl-body">
+      <div class="tl-title">Gated DeltaNet <span class="org">NVIDIA · arXiv:2412.06464</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">在 delta 规则（写入前擦除旧值）上加数据相关门控，让线性注意力兼具「快速遗忘」与「精确改写」，检索能力显著逼近全注意力。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2025.01</div><div class="tl-body">
+      <div class="tl-title">MiniMax-01：Lightning Attention 规模化 <span class="org">MiniMax · arXiv:2501.08313</span><span class="chip c-long">长上下文</span></div>
+      <div class="tl-desc">456B 参数、4M 上下文，以分块线性注意力为主体、每 8 层插一层 softmax 注意力。首次把线性注意力推到前沿规模。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2025.02</div><div class="tl-body">
+      <div class="tl-title">NSA 原生可训练稀疏注意力 <span class="org">DeepSeek-AI · arXiv:2502.11089</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">压缩、选择、滑窗三条分支并行，块稀疏内核与硬件对齐；关键是稀疏模式在预训练中端到端学习，而不是事后剪枝。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2025.03–04</div><div class="tl-body">
+      <div class="tl-title">Gemma 3 / Llama 4：开源模型的注意力配置 <span class="org">Google · Meta</span><span class="chip c-long">长上下文</span></div>
+      <div class="tl-desc">Gemma 3 用 5:1 的局部:全局滑窗层；Llama 4 提出 iRoPE——RoPE 层与 NoPE 层交错 + 分块注意力，宣称千万级上下文窗口。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2025.09</div><div class="tl-body">
+      <div class="tl-title">Qwen3-Next：Gated DeltaNet 混合 <span class="org">Alibaba</span><span class="chip c-long">长上下文</span></div>
+      <div class="tl-desc">3:1 的门控 DeltaNet 与门控注意力混合，80B 总参 / 3B 激活。混合比例成为新的架构超参。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2025.10</div><div class="tl-body">
+      <div class="tl-title">Kimi Linear / KDA <span class="org">Moonshot AI · arXiv:2510.26692</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">Kimi Delta Attention 在 DeltaNet 上做逐通道细粒度门控，3:1 混合栈在短上下文、长上下文与 RL 扩展上首次全面超过全注意力。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2025.11–12</div><div class="tl-body">
+      <div class="tl-title">DeepSeek-V3.2 / DSA <span class="org">DeepSeek-AI · arXiv:2512.02556</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">用轻量「闪电索引器」为每个 query 给全部历史打分，只对 top-k 做精确注意力，把长上下文成本从 O(n²) 压到 O(n·k)，同时保住检索精度。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2026</div><div class="tl-body">
+      <div class="tl-title">三件套收敛：混合 + 稀疏 + KV 压缩 <span class="org">趋势判断（非单一论文）</span><span class="chip c-long">长上下文</span></div>
+      <div class="tl-desc">前沿模型的默认配方逐渐稳定为：以线性/SSM 层承担吞吐，少量全注意力层做精确召回，稀疏路由控制长程代价，KV 压缩与跨层共享控制显存。注意力不再是单一机制，而是一组按预算编排的算子。</div>
+    </div></div>
+
+  </div>
+</section>
+
+<!-- ================= 3 ================= -->
+<section id="variants">
+  <div class="sec-head"><div class="sec-num">03</div><h2>变体图谱：七条路，同一个取舍</h2></div>
+  <p class="sec-sub">所有变体都在回答同一个问题：<b>如何在「看全部」与「算得起」之间取舍</b>。差别只在于放弃了哪一样——配对的全覆盖、softmax 的锐利、历史的原样存储，还是实现上的硬件友好。</p>
+
+  <div class="filters" id="filters">
+    <button class="on" data-f="all">全部 41</button>
+    <button data-f="sparse">稀疏 / 局部</button>
+    <button data-f="lowrank">低秩 / 压缩</button>
+    <button data-f="linear">线性 / 递归</button>
+    <button data-f="pos">位置编码</button>
+    <button data-f="heads">多头 / KV 结构</button>
+    <button data-f="sys">系统 / 实现</button>
+    <button data-f="hybrid">混合 / 替代</button>
+  </div>
+
+  <h3>3.1 稀疏与局部 <span class="tag">SPARSE &amp; LOCAL</span></h3>
+  <p>不动数学形式，只让每个 query 看一个子集。优点是保住 softmax 的精确检索；难点是「看哪里」要么手工设计，要么学习。</p>
+  <div class="cards" data-g="sparse">
+    <div class="vcard" data-cat="sparse"><div class="top"><h4>Sparse Transformer</h4><span class="yr">2019</span></div><div class="org">OpenAI · Child et al.</div>
+      <p>把注意力矩阵按固定模式因子化：局部窗口 + 跨步/固定列。复杂度 O(n√n)，是稀疏路线的开源起点。</p>
+      <div class="cost"><b>代价</b>模式手工设计，跨模式信息要靠多层传递<span class="ref"><a href="https://arxiv.org/abs/1904.10509">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="sparse"><div class="top"><h4>Longformer</h4><span class="yr">2020</span></div><div class="org">AllenAI · Beltagy et al.</div>
+      <p>滑动窗口负责局部语境，少量全局 token（如 [CLS]）负责长程汇聚，O(n·w)。工程简单、效果好。</p>
+      <div class="cost"><b>代价</b>全局通道数量是超参，长程信息易挤在少数 token 上<span class="ref"><a href="https://arxiv.org/abs/2004.05150">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="sparse"><div class="top"><h4>BigBird</h4><span class="yr">2020</span></div><div class="org">Google · Zaheer et al.</div>
+      <p>窗口 + 随机 + 全局三种连接组合，给出可逼近任意序列函数的理论保证，复杂度线性。</p>
+      <div class="cost"><b>代价</b>随机连接实现复杂，实际加速依赖块稀疏内核<span class="ref"><a href="https://arxiv.org/abs/2007.14062">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="sparse"><div class="top"><h4>滑动窗口注意力</h4><span class="yr">2023–2025</span></div><div class="org">Mistral 7B · Gemma 3 · gpt-oss</div>
+      <p>每层只看最近 w 个 token，感受野随层数线性增长。Gemma 3 用 5:1 的局部:全局比例，gpt-oss 用交替带状层。</p>
+      <div class="cost"><b>代价</b>精确的远处检索需多层叠加，必须与全局层交错<span class="ref"><a href="https://arxiv.org/abs/2310.06825">Mistral</a></span></div></div>
+
+    <div class="vcard" data-cat="sparse"><div class="top"><h4>NSA 原生稀疏注意力</h4><span class="yr">2025</span></div><div class="org">DeepSeek-AI</div>
+      <p>压缩（块摘要）、选择（块级 top-k）、滑窗（局部精确）三分支并行，块稀疏内核与硬件对齐。稀疏模式随预训练端到端学习。</p>
+      <div class="cost"><b>代价</b>需自定义 kernel；块大小与 top-k 对效果敏感<span class="ref"><a href="https://arxiv.org/abs/2502.11089">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="sparse"><div class="top"><h4>DSA 稀疏注意力</h4><span class="yr">2025</span></div><div class="org">DeepSeek-V3.2</div>
+      <p>轻量「闪电索引器」为每个 query 给全部历史打相关性分，只对 top-k 做精确注意力，长上下文成本降到 O(n·k)。</p>
+      <div class="cost"><b>代价</b>索引器每 query 仍 O(n)；路由错误直接丢信息<span class="ref"><a href="https://arxiv.org/abs/2512.02556">arXiv</a></span></div></div>
+  </div>
+
+  <h3>3.2 低秩与压缩 <span class="tag">LOW-RANK &amp; COMPRESSION</span></h3>
+  <p>假设注意力矩阵或 KV 表示存在冗余，用一个更小的中间表示替代它。这一路最成功的落地不是「近似注意力」，而是「压缩 KV cache」。</p>
+  <div class="cards" data-g="lowrank">
+    <div class="vcard" data-cat="lowrank"><div class="top"><h4>Linformer</h4><span class="yr">2020</span></div><div class="org">FAIR · Wang et al.</div>
+      <p>注意力矩阵经验上低秩，用两个线性投影把 K、V 的序列维从 n 压到固定 k，复杂度降到 O(n)。</p>
+      <div class="cost"><b>代价</b>k 需随 n 增长才不掉点，超长序列收益打折<span class="ref"><a href="https://arxiv.org/abs/2006.04768">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="lowrank"><div class="top"><h4>Nyströmformer</h4><span class="yr">2021</span></div><div class="org">Xiong et al.</div>
+      <p>用 Nyström 方法对 softmax 核矩阵做低秩近似，选取 m 个「地标」点重构完整注意力。</p>
+      <div class="cost"><b>代价</b>地标选择影响质量，近似误差缺乏保证<span class="ref"><a href="https://arxiv.org/abs/2102.03902">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="lowrank"><div class="top"><h4>MLA 多头潜注意力</h4><span class="yr">2024</span></div><div class="org">DeepSeek-V2</div>
+      <p>每头的 K/V 先联合压缩成低维潜向量 c（约 512 维），推理时按需上投影；解耦 RoPE 保持位置外推。KV cache 约为原来的 1/10。</p>
+      <div class="cost"><b>代价</b>训练多一次上投影；实现比 GQA 复杂<span class="ref"><a href="https://arxiv.org/abs/2405.04434">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="lowrank"><div class="top"><h4>YOCO / 跨层 KV 共享</h4><span class="yr">2024</span></div><div class="org">Microsoft · Google</div>
+      <p>只缓存一层（或每两层共享一组）KV，跨层复用同一份缓存，进一步把显存压到接近常数层数无关。</p>
+      <div class="cost"><b>代价</b>层间表示差异被抹平，需要专门预训练<span class="ref"><a href="https://arxiv.org/abs/2405.05254">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="lowrank"><div class="top"><h4>KV 驱逐与量化</h4><span class="yr">2023–2025</span></div><div class="org">H2O · SnapKV · KIVI</div>
+      <p>推理侧手段：按注意力权重淘汰不重要 token、按页/通道量化缓存。不改架构，直接换吞吐。</p>
+      <div class="cost"><b>代价</b>驱逐不可逆，长程依赖可能被误删<span class="ref"><a href="https://arxiv.org/abs/2306.14048">H2O</a></span></div></div>
+  </div>
+
+  <h3>3.3 线性与递归 <span class="tag">LINEAR &amp; RECURRENT</span></h3>
+  <p>把 softmax(QKᵀ)V 改写成 φ(Q)(φ(K)ᵀV)，利用结合律先聚合 KV。历史被压成固定大小的状态——这是最彻底的复杂度革命，也是最难保住检索能力的路线。</p>
+  <div class="cards" data-g="linear">
+    <div class="vcard" data-cat="linear"><div class="top"><h4>Linear Transformer</h4><span class="yr">2020</span></div><div class="org">Katharopoulos et al.</div>
+      <p>用特征映射 φ 替换 softmax 核，训练 O(n)、解码 O(1) 状态。线性注意力的规范形式。</p>
+      <div class="cost"><b>代价</b>丢掉锐利选择，长程精确检索显著变弱<span class="ref"><a href="https://arxiv.org/abs/2006.16236">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="linear"><div class="top"><h4>Performer</h4><span class="yr">2020</span></div><div class="org">Google · Choromanski et al.</div>
+      <p>用正随机特征（FAVOR+）无偏近似 softmax 核，得到线性复杂度的「无偏」注意力。</p>
+      <div class="cost"><b>代价</b>特征维度大时方差高，实际需 d log d 级特征<span class="ref"><a href="https://arxiv.org/abs/2009.14794">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="linear"><div class="top"><h4>cosFormer</h4><span class="yr">2022</span></div><div class="org">Qin et al.</div>
+      <p>用 cos 重加权 + 线性核，在保持线性的同时注入局部性偏置，缓解纯线性模型的「近视」。</p>
+      <div class="cost"><b>代价</b>仍是核近似，检索能力有限<span class="ref"><a href="https://arxiv.org/abs/2202.08791">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="linear"><div class="top"><h4>RetNet</h4><span class="yr">2023</span></div><div class="org">Microsoft</div>
+      <p>保留（retention）机制，同一套权重支持并行训练、递归解码、分块推理三种模式，解码 O(1)。</p>
+      <div class="cost"><b>代价</b>固定指数衰减，长程依赖靠遗忘曲线<span class="ref"><a href="https://arxiv.org/abs/2307.08621">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="linear"><div class="top"><h4>Lightning Attention</h4><span class="yr">2024</span></div><div class="org">MiniMax</div>
+      <p>分块（tiling）计算因果线性注意力，把块内/块间拆开，让线性注意力真正跑满 GPU。MiniMax-01 的骨干。</p>
+      <div class="cost"><b>代价</b>块大小与硬件绑定，纯线性层仍需全注意力兜底<span class="ref"><a href="https://arxiv.org/abs/2501.08313">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="linear"><div class="top"><h4>Gated DeltaNet</h4><span class="yr">2024</span></div><div class="org">NVIDIA · Yang et al.</div>
+      <p>在 delta 规则（写入前先擦除旧值）上加数据相关门控，等价于带遗忘的快速权重更新，检索能力接近全注意力。</p>
+      <div class="cost"><b>代价</b>需要分块并行内核（FLA 库），实现门槛高<span class="ref"><a href="https://arxiv.org/abs/2412.06464">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="linear"><div class="top"><h4>KDA / Kimi Linear</h4><span class="yr">2025</span></div><div class="org">Moonshot AI</div>
+      <p>DeltaNet 的逐通道细粒度门控版本，配合 3:1 混合栈，在公平对比下首次全面超过全注意力（含 RL 扩展）。</p>
+      <div class="cost"><b>代价</b>混合比例与门控初始化仍需大量调参<span class="ref"><a href="https://arxiv.org/abs/2510.26692">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="linear"><div class="top"><h4>Mamba / Mamba-2</h4><span class="yr">2023 / 2024</span></div><div class="org">Gu &amp; Dao</div>
+      <p>选择性状态空间：参数随输入变化，让模型自己决定记住什么。Mamba-2 用 SSD 把 SSM 与注意力统一为半可分矩阵乘法。</p>
+      <div class="cost"><b>代价</b>状态固定大小，精确复制/检索弱于注意力<span class="ref"><a href="https://arxiv.org/abs/2312.00752">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="linear"><div class="top"><h4>RWKV / Hyena</h4><span class="yr">2023 / 2022</span></div><div class="org">EleutherAI · Stanford</div>
+      <p>RWKV 用线性注意力 + RNN 式时间混合，训练并行、推理 O(1)；Hyena 用隐式长卷积 + 门控替代注意力。</p>
+      <div class="cost"><b>代价</b>生态与内核支持弱，规模化验证少于注意力<span class="ref"><a href="https://arxiv.org/abs/2305.13048">RWKV</a></span></div></div>
+  </div>
+
+  <h3>3.4 位置编码 <span class="tag">POSITION</span></h3>
+  <p>注意力本身是置换不变的——没有位置，它只是一堆无序向量的集合。位置方案决定了模型能否外推到训练长度之外。</p>
+  <div class="cards" data-g="pos">
+    <div class="vcard" data-cat="pos"><div class="top"><h4>RoPE 旋转位置编码</h4><span class="yr">2021</span></div><div class="org">Su et al.</div>
+      <p>用旋转矩阵把相对位置写进 q·k 内积：位置差只影响夹角，不影响模长。天然相对、可插值，是当前开源模型的事实标准。</p>
+      <div class="cost"><b>代价</b>外推需频率调整（NTK/YaRN），超训练长度仍退化<span class="ref"><a href="https://arxiv.org/abs/2104.09864">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="pos"><div class="top"><h4>ALiBi</h4><span class="yr">2021</span></div><div class="org">Facebook AI</div>
+      <p>不学位置嵌入，直接给注意力 logits 加线性距离惩罚。训练短、测试长，实现极简。</p>
+      <div class="cost"><b>代价</b>惩罚斜率固定，表达力弱于 RoPE，主流大模型少用<span class="ref"><a href="https://arxiv.org/abs/2108.12409">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="pos"><div class="top"><h4>相对位置偏置</h4><span class="yr">2018 / 2020</span></div><div class="org">Shaw et al. · T5</div>
+      <p>在 logits 上加可学习的相对位置偏置表（T5 用分桶），比绝对位置更贴合注意力的置换等变性质。</p>
+      <div class="cost"><b>代价</b>偏置表有最大距离，外推需插值或截断<span class="ref"><a href="https://arxiv.org/abs/1803.02155">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="pos"><div class="top"><h4>NoPE / iRoPE</h4><span class="yr">2023 / 2025</span></div><div class="org">Kazemnejad et al. · Meta</div>
+      <p>NoPE 完全不加位置编码，仅靠因果掩码，长度外推反而更好；Llama 4 的 iRoPE 把 RoPE 层与 NoPE 层交错，兼顾外推与质量。</p>
+      <div class="cost"><b>代价</b>短序列任务略吃亏；异构层增加配方复杂度<span class="ref"><a href="https://arxiv.org/abs/2305.19466">NoPE</a></span></div></div>
+
+    <div class="vcard" data-cat="pos"><div class="top"><h4>YaRN / NTK 缩放</h4><span class="yr">2023</span></div><div class="org">Peng et al.</div>
+      <p>不改权重，只按频率缩放 RoPE 旋转角，配合少量长上下文微调，把 4K 模型推到 128K。</p>
+      <div class="cost"><b>代价</b>超过约 4–8 倍扩展后困惑度回升<span class="ref"><a href="https://arxiv.org/abs/2309.00071">arXiv</a></span></div></div>
+  </div>
+
+  <h3>3.5 多头与 KV 结构 <span class="tag">HEAD STRUCTURE</span></h3>
+  <p>不改注意力数学，只改「多少组 K/V」。这是过去三年对实际推理成本影响最大的一类改动。</p>
+  <div class="cards" data-g="heads">
+    <div class="vcard" data-cat="heads"><div class="top"><h4>MQA 多查询注意力</h4><span class="yr">2019</span></div><div class="org">Shazeer · Google</div>
+      <p>所有查询头共享一组 K/V，KV cache 缩小 h 倍，解码带宽瓶颈大幅缓解。</p>
+      <div class="cost"><b>代价</b>质量略损，训练稳定性稍差<span class="ref"><a href="https://arxiv.org/abs/1911.02150">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="heads"><div class="top"><h4>GQA 分组查询注意力</h4><span class="yr">2023</span></div><div class="org">Ainslie et al. · Google</div>
+      <p>h 个查询头分 g 组、组内共享 K/V。质量接近 MHA、缓存接近 MQA，成为 Llama 2/3 与 Mistral 的默认。</p>
+      <div class="cost"><b>代价</b>g 是新的调参点，太小掉点、太大不省显存<span class="ref"><a href="https://arxiv.org/abs/2305.13245">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="heads"><div class="top"><h4>Differential Transformer</h4><span class="yr">2024</span></div><div class="org">Microsoft</div>
+      <p>用两组注意力图相减，抵消 attention sink 与无关背景的噪声，提升长上下文检索并减少幻觉。</p>
+      <div class="cost"><b>代价</b>计算量约翻倍，需专门的归一化设计<span class="ref"><a href="https://arxiv.org/abs/2410.05258">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="heads"><div class="top"><h4>MLA 潜注意力</h4><span class="yr">2024</span></div><div class="org">DeepSeek-AI</div>
+      <p>把 KV 联合压成潜向量再上投影，等于「低秩 KV + 多头表达」的结合，显存收益远超 GQA/MQA。</p>
+      <div class="cost"><b>代价</b>实现复杂，训练需解耦 RoPE 处理<span class="ref"><a href="https://arxiv.org/abs/2405.04434">arXiv</a></span></div></div>
+  </div>
+
+  <h3>3.6 系统与实现 <span class="tag">SYSTEMS</span></h3>
+  <p>数学完全不变，只改「数据放在哪、怎么搬」。过去五年长上下文能力的提升，一半来自这一路。</p>
+  <div class="cards" data-g="sys">
+    <div class="vcard" data-cat="sys"><div class="top"><h4>FlashAttention 1/2/3</h4><span class="yr">2022–2024</span></div><div class="org">Dao et al.</div>
+      <p>分块 + 在线 softmax，把中间矩阵留在 SRAM，避免写回 HBM；精确计算而非近似。FA-3 面向 Hopper 异步流水。</p>
+      <div class="cost"><b>代价</b>手写 CUDA/Triton 内核，GPU 代际需分别适配<span class="ref"><a href="https://arxiv.org/abs/2205.14135">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="sys"><div class="top"><h4>PagedAttention / vLLM</h4><span class="yr">2023</span></div><div class="org">UC Berkeley</div>
+      <p>像操作系统分页一样管理 KV cache，消除碎片与重复复制，服务吞吐提升 2–4 倍。</p>
+      <div class="cost"><b>代价</b>调度与内存管理复杂度上升<span class="ref"><a href="https://arxiv.org/abs/2309.06180">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="sys"><div class="top"><h4>Ring Attention</h4><span class="yr">2023</span></div><div class="org">UC Berkeley</div>
+      <p>序列切块分布到多设备，块间以环状传递 K/V，计算与通信重叠，支撑百万级上下文训练。</p>
+      <div class="cost"><b>代价</b>通信密集，强依赖高速互联<span class="ref"><a href="https://arxiv.org/abs/2310.01889">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="sys"><div class="top"><h4>StreamingLLM / Attention Sink</h4><span class="yr">2023</span></div><div class="org">MIT · Xiao et al.</div>
+      <p>发现最初几个 token 会吸走大量注意力；保留它们 + 最近窗口，即可无限流式生成而不崩。</p>
+      <div class="cost"><b>代价</b>中段信息被丢弃，需要检索补偿<span class="ref"><a href="https://arxiv.org/abs/2309.17453">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="sys"><div class="top"><h4>Quest / MInference</h4><span class="yr">2024</span></div><div class="org">Microsoft · MIT</div>
+      <p>推理时按 query 动态选块（Quest），或利用长上下文注意力的稀疏模式加速预填充（MInference）。</p>
+      <div class="cost"><b>代价</b>需要校准与额外索引，收益依负载而异<span class="ref"><a href="https://arxiv.org/abs/2407.02490">arXiv</a></span></div></div>
+  </div>
+
+  <h3>3.7 混合与替代 <span class="tag">HYBRID</span></h3>
+  <p>目前最被验证的答案不是「谁取代谁」，而是「按比例编排」：线性层买吞吐，全注意力层买召回。</p>
+  <div class="cards" data-g="hybrid">
+    <div class="vcard" data-cat="hybrid"><div class="top"><h4>Jamba</h4><span class="yr">2024</span></div><div class="org">AI21 Labs</div>
+      <p>Transformer 层与 Mamba 层按固定比例交错，配合 MoE，256K 上下文。混合栈的第一个大规模产品化样本。</p>
+      <div class="cost"><b>代价</b>层比例与 MoE 配置强耦合，难以单独消融<span class="ref"><a href="https://arxiv.org/abs/2403.19887">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="hybrid"><div class="top"><h4>Griffin</h4><span class="yr">2024</span></div><div class="org">DeepMind</div>
+      <p>门控线性递归（RG-LRU）+ 局部注意力，在匹配训练预算下优于 Transformer，且外推更好。</p>
+      <div class="cost"><b>代价</b>递归层并行度低于注意力，长序列训练需专门优化<span class="ref"><a href="https://arxiv.org/abs/2402.19427">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="hybrid"><div class="top"><h4>MiniMax-01</h4><span class="yr">2025</span></div><div class="org">MiniMax</div>
+      <p>456B 参数、4M 上下文：Lightning Attention 为主体，每 8 层插一层 softmax 注意力作为「召回锚点」。</p>
+      <div class="cost"><b>代价</b>锚点层位置与频率需实验确定<span class="ref"><a href="https://arxiv.org/abs/2501.08313">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="hybrid"><div class="top"><h4>Qwen3-Next</h4><span class="yr">2025</span></div><div class="org">Alibaba</div>
+      <p>3:1 的 Gated DeltaNet 与 Gated Attention 混合，80B 总参 / 3B 激活，把混合比例当作架构超参系统搜索。</p>
+      <div class="cost"><b>代价</b>混合层需两套内核，训练与推理栈更复杂<span class="ref"><a href="https://qwen.ai/blog">技术报告</a></span></div></div>
+
+    <div class="vcard" data-cat="hybrid"><div class="top"><h4>Kimi Linear</h4><span class="yr">2025</span></div><div class="org">Moonshot AI</div>
+      <p>KDA + 全注意力 3:1 混合，首次在公平对比下（短/长上下文、RL 扩展）全面超过全注意力。</p>
+      <div class="cost"><b>代价</b>结论依赖自家训练配方，跨规模复现待验证<span class="ref"><a href="https://arxiv.org/abs/2510.26692">arXiv</a></span></div></div>
+
+    <div class="vcard" data-cat="hybrid"><div class="top"><h4>Llama 4 / Gemma 3 / gpt-oss</h4><span class="yr">2025</span></div><div class="org">Meta · Google · OpenAI</div>
+      <p>三种工程化答案：iRoPE 交错位置层 + 分块注意力（Llama 4）、5:1 局部全局滑窗（Gemma 3）、交替带状注意力（gpt-oss）。</p>
+      <div class="cost"><b>代价</b>都以牺牲部分精确长程检索换取成本<span class="ref"><a href="https://ai.meta.com/blog/llama-4-multimodal-intelligence/">blog</a></span></div></div>
+
+    <div class="vcard" data-cat="hybrid"><div class="top"><h4>FNet / MLP-Mixer</h4><span class="yr">2021</span></div><div class="org">Google</div>
+      <p>用 FFT 或纯 MLP 替换自注意力，O(n log n) 甚至 O(n)，证明「注意力不是唯一解」。</p>
+      <div class="cost"><b>代价</b>质量与可扩展性不及注意力，未成为主流<span class="ref"><a href="https://arxiv.org/abs/2105.03824">arXiv</a></span></div></div>
+  </div>
+</section>
+
+<!-- ================= 4 ================= -->
+<section id="complexity">
+  <div class="sec-head"><div class="sec-num">04</div><h2>复杂度与取舍：没有免费的午餐</h2></div>
+  <p class="sec-sub">n 为序列长度，d 为模型维度，L 为层数。「精确检索」是经验性评估（复制、多跳检索、needle-in-a-haystack），不是严格定理。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>方法</th><th>训练复杂度</th><th>解码 KV / token</th><th>精确检索</th><th>代表</th></tr></thead>
+      <tbody>
+        <tr><td class="name">MHA 全注意力</td><td class="mono">O(n²·d)</td><td class="mono">2·h·d_h·L</td><td class="stars">★★★★★</td><td>GPT-3、BERT</td></tr>
+        <tr><td class="name">GQA（g 组）</td><td class="mono">O(n²·d)</td><td class="mono">2·g·d_h·L</td><td class="stars">★★★★<i>☆</i></td><td>Llama 3、Mistral</td></tr>
+        <tr><td class="name">MQA</td><td class="mono">O(n²·d)</td><td class="mono">2·d_h·L</td><td class="stars">★★★★<i>☆</i></td><td>PaLM、Falcon</td></tr>
+        <tr><td class="name">MLA</td><td class="mono">O(n²·d)</td><td class="mono">(d_c + d_rope)·L ≈ 0.1×</td><td class="stars">★★★★<i>☆</i></td><td>DeepSeek-V2/V3、Kimi K2</td></tr>
+        <tr><td class="name">滑窗（窗口 w）</td><td class="mono">O(n·w·d)</td><td class="mono">2·h·d_h·w</td><td class="stars">★★<i>☆☆☆</i></td><td>Mistral 7B、Gemma 3</td></tr>
+        <tr><td class="name">块稀疏 top-k</td><td class="mono">O(n·k·d)</td><td class="mono">2·h·d_h·k</td><td class="stars">★★★<i>☆☆</i></td><td>NSA、DSA</td></tr>
+        <tr><td class="name">低秩（Linformer）</td><td class="mono">O(n·k·d)</td><td class="mono">—</td><td class="stars">★★<i>☆☆☆</i></td><td>Linformer</td></tr>
+        <tr><td class="name">线性 / 核</td><td class="mono">O(n·d²)</td><td class="mono">状态 O(d²)</td><td class="stars">★<i>☆☆☆☆</i></td><td>Performer、cosFormer</td></tr>
+        <tr><td class="name">门控线性（GLA/DeltaNet）</td><td class="mono">O(n·d²)</td><td class="mono">状态 O(d·d_k)</td><td class="stars">★★★<i>☆☆</i></td><td>Gated DeltaNet、KDA</td></tr>
+        <tr><td class="name">SSM（Mamba-2）</td><td class="mono">O(n·d·N)</td><td class="mono">状态 O(d·N)</td><td class="stars">★★<i>☆☆☆</i></td><td>Mamba-2、Jamba</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>四种「放弃」对应四大家族<span class="tag">THE CORE TRADE-OFF</span></h3>
+  <div class="paradigm">
+    <div class="pcard"><div class="n">放弃 1 / 配对覆盖</div><h4>稀疏与局部</h4><p>每个 token 只和子集配对。保住 softmax 的锐利，代价是「看哪里」需要设计或学习。</p></div>
+    <div class="pcard"><div class="n">放弃 2 / 秩</div><h4>低秩与压缩</h4><p>把 n×n 矩阵投影到低维。数学上最干净，但近似误差随序列增长，落地点更多在 KV cache。</p></div>
+    <div class="pcard"><div class="n">放弃 3 / 锐利</div><h4>线性与核</h4><p>用可结合的特征映射替 softmax。复杂度线性，但「精确复制」能力最弱，靠门控与 delta 规则补救。</p></div>
+    <div class="pcard"><div class="n">放弃 4 / 显式历史</div><h4>递归与 SSM</h4><p>历史压成固定状态。解码 O(1)、无限长，但状态容量有限，需要外部检索或混合层补偿。</p></div>
+  </div>
+
+  <div class="callout blue">
+    <b>一个反直觉的事实：全注意力在「关联召回」上仍是最优的。</b>
+    线性注意力把历史压成固定大小状态，必然丢失可检索的细节；稀疏注意力保留了精确检索，但需要正确路由。
+    所以 2025 年之后的前沿配方不是「替换」，而是<b>按层编排</b>——用便宜的层承担大多数 token，用少量全注意力层做召回锚点。
+    Kimi Linear 的 3:1、Qwen3-Next 的 3:1、Gemma 3 的 5:1、MiniMax-01 的 7:1，本质都是同一个预算分配问题。
+  </div>
+</section>
+
+<!-- ================= 5 ================= -->
+<section id="selection">
+  <div class="sec-head"><div class="sec-num">05</div><h2>选型：按瓶颈选，而不是按热度选</h2></div>
+  <p class="sec-sub">先确定你被什么卡住——训练算力、解码显存、长上下文质量，还是首 token 延迟——再决定动哪一层。</p>
+
+  <ul class="clean">
+    <li><b>短上下文（≤8K）、质量优先：</b>标准 MHA/GQA + FlashAttention，不要为省显存引入近似。近似在小序列上几乎只有损失。</li>
+    <li><b>长上下文在线服务、显存吃紧：</b>MLA 或 GQA + KV 量化 + PagedAttention；必要时再加驱逐（H2O/SnapKV）。先压缓存，再动注意力模式。</li>
+    <li><b>超长上下文训练（≥128K）：</b>块稀疏（NSA/DSA 式）或滑窗 + 少量全局层，配合 Ring Attention 做序列并行。</li>
+    <li><b>高吞吐 / 边缘解码：</b>线性或 SSM 混合（Mamba-2、Gated DeltaNet、KDA），但保留 1/4 到 1/8 的全注意力层。</li>
+    <li><b>检索、多跳、Agent 长程记忆：</b>不要全靠架构。混合栈 + 外部检索（RAG）比单纯加长窗口更可靠。</li>
+    <li><b>视觉 / 多模态：</b>窗口 + 全局 token（Swin/Longformer 思路）仍是性价比最高的默认；DETR 式交叉注意力适合集合预测。</li>
+  </ul>
+
+  <h3>2026 年的四个判断<span class="tag">OUTLOOK</span></h3>
+  <div class="paradigm">
+    <div class="pcard"><div class="n">01</div><h4>混合栈成为默认</h4><p>「线性层买吞吐 + 全注意力层买召回」已被多个前沿模型验证。争议只剩比例与层位，不再是「要不要混」。</p></div>
+    <div class="pcard"><div class="n">02</div><h4>稀疏从剪枝变原生</h4><p>NSA/DSA 把路由放进预训练目标，稀疏不再是事后近似，而是模型自己学出来的计算预算分配。</p></div>
+    <div class="pcard"><div class="n">03</div><h4>KV cache 是一等公民</h4><p>MLA、跨层共享、量化、驱逐——架构设计开始围绕「每个 token 占多少字节」而非只看 FLOPs。</p></div>
+    <div class="pcard"><div class="n">04</div><h4>位置编码退居二线</h4><p>NoPE 与 iRoPE 表明：位置可以由注意力模式和因果掩码隐式表达，显式编码不再是必需品。</p></div>
+  </div>
+
+  <div class="callout">
+    <b>一句话记忆法：</b>注意力变体的历史，就是一部「把 O(n²) 拆成预算」的历史——稀疏拆配对，低秩拆秩，线性拆历史，系统拆内存搬运。看懂任何新变体，只要问三个问题：<b>它放弃了什么？它把成本挪到了哪里？它在什么负载下才划算？</b>
+  </div>
+</section>
+
+<!-- ================= 6 ================= -->
+<section id="refs">
+  <div class="sec-head"><div class="sec-num">06</div><h2>参考文献与延伸阅读</h2></div>
+  <p class="sec-sub">按主题分组，链接为 arXiv 摘要页或官方博客。年份以首次公开为准。</p>
+
+  <h3>奠基</h3>
+  <ol class="refs">
+    <li>Bahdanau et al., <a href="https://arxiv.org/abs/1409.0473">Neural Machine Translation by Jointly Learning to Align and Translate</a>, 2014.</li>
+    <li>Luong et al., <a href="https://arxiv.org/abs/1508.04025">Effective Approaches to Attention-based NMT</a>, 2015.</li>
+    <li>Vaswani et al., <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>, 2017.</li>
+    <li>Shaw et al., <a href="https://arxiv.org/abs/1803.02155">Self-Attention with Relative Position Representations</a>, 2018.</li>
+  </ol>
+
+  <h3>稀疏与长上下文</h3>
+  <ol class="refs" start="5">
+    <li>Child et al., <a href="https://arxiv.org/abs/1904.10509">Generating Long Sequences with Sparse Transformers</a>, 2019.</li>
+    <li>Beltagy et al., <a href="https://arxiv.org/abs/2004.05150">Longformer</a>, 2020.</li>
+    <li>Zaheer et al., <a href="https://arxiv.org/abs/2007.14062">Big Bird</a>, 2020.</li>
+    <li>Dai et al., <a href="https://arxiv.org/abs/1901.02860">Transformer-XL</a>, 2019.</li>
+    <li>DeepSeek-AI, <a href="https://arxiv.org/abs/2502.11089">Native Sparse Attention (NSA)</a>, 2025.</li>
+    <li>DeepSeek-AI, <a href="https://arxiv.org/abs/2512.02556">DeepSeek-V3.2 / DSA</a>, 2025.</li>
+    <li>Liu et al., <a href="https://arxiv.org/abs/2310.01889">Ring Attention</a>, 2023.</li>
+    <li>Peng et al., <a href="https://arxiv.org/abs/2309.00071">YaRN</a>, 2023.</li>
+    <li>Xiao et al., <a href="https://arxiv.org/abs/2309.17453">Efficient Streaming Language Models with Attention Sinks</a>, 2023.</li>
+  </ol>
+
+  <h3>线性、核与 SSM</h3>
+  <ol class="refs" start="14">
+    <li>Katharopoulos et al., <a href="https://arxiv.org/abs/2006.16236">Transformers are RNNs</a>, 2020.</li>
+    <li>Choromanski et al., <a href="https://arxiv.org/abs/2009.14794">Performer</a>, 2020.</li>
+    <li>Wang et al., <a href="https://arxiv.org/abs/2006.04768">Linformer</a>, 2020.</li>
+    <li>Qin et al., <a href="https://arxiv.org/abs/2202.08791">cosFormer</a>, 2022.</li>
+    <li>Sun et al., <a href="https://arxiv.org/abs/2307.08621">Retentive Network (RetNet)</a>, 2023.</li>
+    <li>Gu &amp; Dao, <a href="https://arxiv.org/abs/2312.00752">Mamba</a>, 2023.</li>
+    <li>Dao &amp; Gu, <a href="https://arxiv.org/abs/2405.21060">Mamba-2 / SSD</a>, 2024.</li>
+    <li>Yang et al., <a href="https://arxiv.org/abs/2412.06464">Gated DeltaNet</a>, 2024.</li>
+    <li>Moonshot AI, <a href="https://arxiv.org/abs/2510.26692">Kimi Linear / KDA</a>, 2025.</li>
+    <li>MiniMax, <a href="https://arxiv.org/abs/2501.08313">MiniMax-01</a>, 2025.</li>
+  </ol>
+
+  <h3>位置、多头与缓存</h3>
+  <ol class="refs" start="24">
+    <li>Su et al., <a href="https://arxiv.org/abs/2104.09864">RoFormer / RoPE</a>, 2021.</li>
+    <li>Press et al., <a href="https://arxiv.org/abs/2108.12409">ALiBi</a>, 2021.</li>
+    <li>Kazemnejad et al., <a href="https://arxiv.org/abs/2305.19466">NoPE</a>, 2023.</li>
+    <li>Shazeer, <a href="https://arxiv.org/abs/1911.02150">Fast Transformer Decoding (MQA)</a>, 2019.</li>
+    <li>Ainslie et al., <a href="https://arxiv.org/abs/2305.13245">GQA</a>, 2023.</li>
+    <li>DeepSeek-AI, <a href="https://arxiv.org/abs/2405.04434">DeepSeek-V2 (MLA)</a>, 2024.</li>
+    <li>Ye et al., <a href="https://arxiv.org/abs/2410.05258">Differential Transformer</a>, 2024.</li>
+    <li>Sun et al., <a href="https://arxiv.org/abs/2405.05254">You Only Cache Once (YOCO)</a>, 2024.</li>
+    <li>Zhang et al., <a href="https://arxiv.org/abs/2306.14048">H2O</a>, 2023.</li>
+    <li>Kwon et al., <a href="https://arxiv.org/abs/2309.06180">PagedAttention / vLLM</a>, 2023.</li>
+    <li>Dao et al., <a href="https://arxiv.org/abs/2205.14135">FlashAttention</a>, 2022.</li>
+    <li>Jiang et al., <a href="https://arxiv.org/abs/2407.02490">MInference</a>, 2024.</li>
+  </ol>
+
+  <h3>混合架构与综述</h3>
+  <ol class="refs" start="36">
+    <li>Lieber et al., <a href="https://arxiv.org/abs/2403.19887">Jamba</a>, 2024.</li>
+    <li>De et al., <a href="https://arxiv.org/abs/2402.19427">Griffin</a>, 2024.</li>
+    <li>Tay et al., <a href="https://arxiv.org/abs/2009.06732">Efficient Transformers: A Survey</a>, 2020.</li>
+    <li>Lin et al., <a href="https://arxiv.org/abs/2207.09238">A Survey on Long Text Modeling with Transformers</a>, 2022.</li>
+    <li>Waleffe et al., <a href="https://arxiv.org/abs/2407.10218">An Empirical Study of Mamba-based Language Models</a>, 2024.</li>
+  </ol>
+
+  <footer>
+    <span>整理于 2026-11 · 技术综述，非官方材料</span>
+    <span>公式与结论以原论文为准</span>
+  </footer>
+</section>
+
+</main>
+</div>
+
+<button id="top" title="回到顶部">↑</button>
+
+<script>
+(function(){
+  var q = document.getElementById('q');
+  var hits = document.getElementById('hits');
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.vcard'));
+  var groups = Array.prototype.slice.call(document.querySelectorAll('.cards'));
+  var tls = Array.prototype.slice.call(document.querySelectorAll('.tl-item'));
+  var secs = Array.prototype.slice.call(document.querySelectorAll('section'));
+  var navs = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var filter = 'all';
+
+  function applyFilter(){
+    cards.forEach(function(c){
+      var okCat = (filter === 'all') || (c.getAttribute('data-cat') === filter);
+      c.classList.toggle('dim', !okCat);
+    });
+    groups.forEach(function(g){
+      var visible = g.querySelectorAll('.vcard:not(.dim)').length;
+      g.style.display = visible ? '' : 'none';
+      var h = g.previousElementSibling;
+      while (h && h.tagName !== 'H3') { h = h.previousElementSibling; }
+      if (h && h.classList.contains('vh')) { h.style.display = visible ? '' : 'none'; }
+    });
+  }
+
+  function search(){
+    var term = (q.value || '').trim().toLowerCase();
+    if (!term){
+      cards.forEach(function(c){ c.style.display=''; });
+      groups.forEach(function(g){ g.style.display=''; });
+      tls.forEach(function(t){ t.classList.remove('hit'); t.style.display=''; });
+      hits.textContent = '';
+      applyFilter();
+      return;
+    }
+    var nCard = 0, nTl = 0;
+    cards.forEach(function(c){
+      var hit = c.textContent.toLowerCase().indexOf(term) >= 0;
+      c.style.display = hit ? '' : 'none';
+      if (hit) nCard++;
+    });
+    groups.forEach(function(g){
+      var visible = g.querySelectorAll('.vcard:not([style*="none"])').length;
+      g.style.display = visible ? '' : 'none';
+    });
+    tls.forEach(function(t){
+      var hit = t.textContent.toLowerCase().indexOf(term) >= 0;
+      t.style.display = hit ? '' : 'none';
+      t.classList.toggle('hit', hit);
+      if (hit) nTl++;
+    });
+    hits.textContent = '匹配 ' + nCard + ' 个变体 · ' + nTl + ' 个时间线节点';
+  }
+
+  q.addEventListener('input', search);
+  q.addEventListener('keydown', function(e){
+    if (e.key === 'Escape'){ q.value=''; search(); q.blur(); }
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === '/' && document.activeElement !== q){ e.preventDefault(); q.focus(); }
+  });
+
+  var fbtns = Array.prototype.slice.call(document.querySelectorAll('#filters button'));
+  fbtns.forEach(function(b){
+    b.addEventListener('click', function(){
+      fbtns.forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      filter = b.getAttribute('data-f');
+      applyFilter();
+      search();
+    });
+  });
+
+  // mark generated 3.x headings so filter can hide empty sections
+  Array.prototype.slice.call(document.querySelectorAll('.cards')).forEach(function(g){
+    var h = g.previousElementSibling;
+    while (h && h.tagName !== 'H3') { h = h.previousElementSibling; }
+    if (h) h.classList.add('vh');
+  });
+
+  // scroll spy
+  function onScroll(){
+    var y = window.scrollY + 120;
+    var current = secs[0];
+    secs.forEach(function(s){ if (s.offsetTop <= y) current = s; });
+    navs.forEach(function(a){
+      a.classList.toggle('active', a.getAttribute('href') === '#' + current.id);
+    });
+    var doc = document.documentElement;
+    var pct = doc.scrollTop / (doc.scrollHeight - doc.clientHeight);
+    document.getElementById('progress').style.width = (pct * 100).toFixed(2) + '%';
+    document.getElementById('top').classList.toggle('on', window.scrollY > 700);
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+
+  document.getElementById('top').addEventListener('click', function(){
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+})();
+</script>
+</body>
+</html>
