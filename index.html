@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM 架构笔记</title>
+<style>
+  :root{
+    --paper:#f7f5ef;--paper-2:#eeebe1;--card:#fffdf8;--ink:#14161b;--ink-2:#3d434e;
+    --muted:#767b85;--line:#ded9cc;--accent:#b23a1e;--blue:#1f4e79;--green:#2f6b4f;--purple:#5c3a7a;
+    --mono:ui-monospace,"SF Mono",Consolas,monospace;
+    --serif:"Songti SC","Noto Serif SC",Georgia,serif;
+    --sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.8;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:860px;margin:0 auto;padding:64px 24px 100px}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--accent);margin-bottom:16px}
+  h1{font-family:var(--serif);font-weight:600;font-size:clamp(28px,4vw,42px);line-height:1.3;margin:0 0 16px}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:16px;color:var(--ink-2);max-width:60ch;margin:0 0 40px;line-height:1.85}
+  .grid{display:grid;gap:14px}
+  a.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:20px 22px;text-decoration:none;color:inherit;transition:.2s;position:relative}
+  a.card:hover{border-color:var(--line-2,#c8c1b0);transform:translateY(-2px);
+    box-shadow:0 10px 28px -20px rgba(0,0,0,.5)}
+  a.card::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:0 3px 3px 0}
+  a.card.c1::before{background:var(--blue)}
+  a.card.c2::before{background:var(--accent)}
+  a.card.c3::before{background:var(--green)}
+  a.card.c4::before{background:var(--purple)}
+  a.card h2{font-size:17px;margin:0 0 4px;font-weight:650;font-family:var(--sans)}
+  a.card .sub{font-family:var(--mono);font-size:10.5px;color:var(--muted);letter-spacing:.04em;margin-bottom:8px}
+  a.card p{font-size:13.5px;color:var(--ink-2);margin:0;line-height:1.75}
+  a.card .meta{font-family:var(--mono);font-size:10px;color:var(--line-2);margin-top:10px;letter-spacing:.05em}
+  footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);
+    font-size:12px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  @media(max-width:600px){.wrap{padding:40px 18px 80px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">Notes · Large Language Models</div>
+  <h1>LLM 架构笔记：<br>从一行公式到 <em>2026 年的前沿设计</em></h1>
+  <p class="lede">
+    四篇长文，互相独立又彼此引用。每一篇都试图把抽象概念拆到可以动手的程度：
+    能点的图、能拖的滑块、能对着数字看的推导。
+  </p>
+
+  <div class="grid">
+    <a class="card c1" href="attention-illustrated.html">
+      <h2>注意力机制：从一行公式到一张变体地图</h2>
+      <div class="sub">ATTENTION · 2014–2026</div>
+      <p>softmax(QKᵀ/√d)V 到底在算什么；为什么除以 √d；多头为什么不是一个注意力；
+      稀疏、低秩、线性、SSM 四条路各自放弃了什么。</p>
+      <div class="meta">12 节 · 8 个交互演示 · 37 个变体</div>
+    </a>
+
+    <a class="card c2" href="transformer-decoder.html">
+      <h2>Transformer 与 decoder-only：怎么学会说下一个词</h2>
+      <div class="sub">ARCHITECTURE · BASICS</div>
+      <p>一个 block 里有什么、残差流是什么、FFN 为什么是参数大头、因果掩码划出了什么分界线，
+      以及位置编码为什么是个被低估的难题。</p>
+      <div class="meta">15 节 · 13 个交互演示</div>
+    </a>
+
+    <a class="card c3" href="qwen-architectures.html">
+      <h2>Qwen3-32B × Qwen4-35B-A3B：两代架构拆解</h2>
+      <div class="sub">CASE STUDY · 2025 → 2026</div>
+      <p>同一个团队，两种完全不同的机器。稠密 GQA 模型和 3:1 混合线性注意力 + 块稀疏模型，
+      逐项对照，包括 KV cache 的完整账本。</p>
+      <div class="meta">12 节 · 7 个交互演示</div>
+    </a>
+
+    <a class="card c4" href="ngram.html">
+      <h2>n-gram：从数数到神经网络，再回到查表</h2>
+      <div class="sub">THEORY · STATISTICAL LM</div>
+      <p>最古老的语言模型如何被神经网络取代，又为什么在 2026 年以嵌入表的形式回到架构里。
+      N-Grammer、DeepSeek Engram、Qwen4 PLE 的来龙去脉。</p>
+      <div class="meta">12 节 · 6 个交互演示</div>
+    </a>
+  </div>
+
+  <footer>
+    <span>整理于 2026 · 技术综述，非官方材料</span>
+    <span>数据以原论文与模型卡为准</span>
+  </footer>
+</div>
+</body>
+</html>

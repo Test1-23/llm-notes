@@ -1,0 +1,2797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transformer 与 Decoder-only：一个模型怎么学会说下一个词</title>
+<style>
+  :root{
+    --paper:#f7f5ef;
+    --paper-2:#eeebe1;
+    --card:#fffdf8;
+    --ink:#14161b;
+    --ink-2:#3d434e;
+    --muted:#767b85;
+    --line:#ded9cc;
+    --line-2:#c8c1b0;
+    --accent:#b23a1e;
+    --accent-soft:#f6e6de;
+    --blue:#1f4e79;
+    --blue-soft:#e4edf4;
+    --green:#2f6b4f;
+    --green-soft:#e2efe7;
+    --gold:#8a6a1f;
+    --gold-soft:#f4edda;
+    --purple:#5c3a7a;
+    --purple-soft:#efe8f4;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+    --serif:"Songti SC","Noto Serif SC",Georgia,"Times New Roman",serif;
+    --sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:var(--sans);font-size:16px;line-height:1.8;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--blue);text-decoration:none;border-bottom:1px solid rgba(31,78,121,.25)}
+  a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  #progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:100}
+
+  .shell{display:grid;grid-template-columns:236px minmax(0,1fr);max-width:1360px;margin:0 auto}
+  aside{position:sticky;top:0;height:100vh;padding:30px 18px 24px 26px;border-right:1px solid var(--line);
+    display:flex;flex-direction:column;gap:14px}
+  .brand{font-family:var(--serif);font-size:13px;letter-spacing:.05em;color:var(--muted);line-height:1.6}
+  .brand b{display:block;color:var(--ink);font-size:16px;letter-spacing:.02em;margin-bottom:3px}
+  nav{display:flex;flex-direction:column;gap:1px;margin-top:4px;overflow-y:auto;min-height:0;
+    scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  nav a{border:0;color:var(--ink-2);font-size:12.5px;padding:4px 10px;border-radius:6px;
+    display:flex;gap:9px;align-items:baseline;transition:.16s;line-height:1.5}
+  nav a span{font-family:var(--mono);font-size:10px;color:var(--line-2);transition:.16s;flex:0 0 auto}
+  nav a:hover{background:var(--paper-2);color:var(--ink)}
+  nav a.active{background:var(--ink);color:var(--card)}
+  nav a.active span{color:#c9b9a8}
+  nav .grp{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--line-2);
+    padding:14px 10px 4px;text-transform:uppercase}
+  .side-note{margin-top:auto;flex:0 0 auto;font-size:11px;color:var(--muted);line-height:1.7;
+    border-top:1px solid var(--line);padding-top:12px}
+
+  main{padding:0 52px 130px;min-width:0}
+
+  header{padding:72px 0 44px;border-bottom:1px solid var(--line)}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--accent);margin-bottom:16px}
+  h1{font-family:var(--serif);font-weight:600;font-size:clamp(29px,4.2vw,44px);line-height:1.28;
+    margin:0 0 16px;letter-spacing:-.01em}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:16.5px;color:var(--ink-2);max-width:60ch;margin:0 0 24px;line-height:1.85}
+  .lede strong{color:var(--ink)}
+
+  section{padding:64px 0 6px;scroll-margin-top:20px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+  .sec-num{font-family:var(--mono);font-size:11.5px;color:var(--accent);letter-spacing:.1em;padding-top:5px}
+  h2{font-family:var(--serif);font-weight:600;font-size:clamp(22px,2.5vw,29px);margin:0;letter-spacing:-.005em}
+  .sec-sub{color:var(--muted);font-size:14px;max-width:66ch;margin:6px 0 26px}
+  h3{font-size:15px;font-weight:650;letter-spacing:.02em;margin:34px 0 14px;
+     display:flex;align-items:center;gap:10px}
+  h3::after{content:"";flex:1;height:1px;background:var(--line)}
+  p{margin:0 0 13px;max-width:70ch}
+  strong{color:var(--ink);font-weight:650}
+
+  .analogy{border:1px dashed var(--line-2);border-radius:10px;padding:14px 18px;margin:20px 0;
+    background:rgba(255,253,248,.65);font-size:14.2px;color:var(--ink-2);line-height:1.8}
+  .analogy .lbl{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--accent);
+    margin-bottom:5px;text-transform:uppercase}
+  .analogy p{margin:0}
+
+  .pa{display:inline-flex;align-items:baseline;gap:5px;font-family:var(--mono);font-size:10px;
+    color:var(--blue);background:var(--blue-soft);border-radius:99px;padding:1px 8px;
+    vertical-align:2px;margin-left:7px;border:0;white-space:nowrap}
+
+  .demo{background:var(--card);border:1px solid var(--line);border-radius:13px;margin:24px 0;overflow:hidden}
+  .demo-head{display:flex;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#fbf9f3,#fffdf8)}
+  .demo-head .t{font-size:13px;font-weight:650;letter-spacing:.01em}
+  .demo-head .hint{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.02em}
+  .demo-body{padding:20px 18px}
+  .demo-foot{padding:9px 18px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted);line-height:1.7}
+
+  .tokrow{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:4px 0 16px}
+  .tok{position:relative;font-family:var(--serif);font-size:17px;padding:6px 13px;border-radius:8px;
+    border:1px solid var(--line);transition:background .3s,color .2s,border-color .2s;
+    color:var(--ink);background:var(--paper);user-select:none}
+  .tok.sel{background:var(--ink);color:var(--card);border-color:var(--ink)}
+  .tok.ghost{opacity:.35;border-style:dashed}
+  .tok.cand{cursor:pointer;background:var(--card);border-color:var(--line-2)}
+  .tok.cand:hover{border-color:var(--accent);color:var(--accent)}
+  .tok.chosen{background:var(--accent);color:#fff;border-color:var(--accent);animation:pop .35s ease}
+  @keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+
+  .bars{display:grid;gap:5px;margin-top:4px}
+  .bar{display:grid;grid-template-columns:62px 1fr 58px;align-items:center;gap:9px;font-size:13px}
+  .bar .lab{text-align:right;color:var(--ink-2);font-family:var(--serif);font-size:14px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar .track{display:block;height:15px;background:var(--paper-2);border-radius:3px;overflow:hidden}
+  .bar .fill{display:block;height:100%;border-radius:3px;animation:grow .45s cubic-bezier(.2,.8,.3,1)}
+  @keyframes grow{from{width:0}}
+  .bar .val{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-align:right;white-space:nowrap}
+
+  .ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);
+    margin:0 0 14px;padding:9px 12px;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+  .ctl label{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--muted);min-width:56px}
+  .ctl input[type=range]{flex:1;min-width:110px;accent-color:var(--accent);height:3px}
+  .ctl .out{font-family:var(--mono);font-size:11.5px;color:var(--accent);min-width:52px;text-align:right}
+  .segbtns{display:flex;gap:5px;flex-wrap:wrap}
+  .segbtns button{font:inherit;font-size:11.5px;padding:3px 10px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);transition:.15s}
+  .segbtns button:hover{border-color:var(--ink-2)}
+  .segbtns button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:14px 0 4px}
+  .stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .stat .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;color:var(--muted);margin-bottom:3px}
+  .stat .v{font-family:var(--mono);font-size:16px;color:var(--ink);font-weight:600;letter-spacing:-.02em}
+  .stat .v small{font-size:10px;color:var(--muted);font-weight:400;margin-left:2px}
+  .stat.hi .v{color:var(--accent)}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:12px;margin:16px 0 6px}
+  .vcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 15px 12px;
+    display:flex;flex-direction:column;gap:6px;transition:.2s}
+  .vcard:hover{border-color:var(--line-2);transform:translateY(-2px);box-shadow:0 8px 22px -16px rgba(0,0,0,.4)}
+  .vcard .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .vcard h4{margin:0;font-size:14.5px;font-weight:650;line-height:1.4}
+  .vcard .yr{font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap;padding-top:3px}
+  .vcard .org{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.02em}
+  .vcard p{font-size:13px;color:var(--ink-2);margin:0;line-height:1.72}
+  .vcard .cost{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;margin-top:auto}
+  .vcard .cost b{color:var(--accent);font-weight:600;font-family:var(--mono);font-size:9.5px;
+    letter-spacing:.06em;margin-right:5px}
+
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);margin:16px 0}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;min-width:640px}
+  thead th{text-align:left;font-family:var(--mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;
+    color:var(--muted);font-weight:500;padding:10px 13px;border-bottom:1px solid var(--line);background:var(--paper-2)}
+  tbody td{padding:9px 13px;border-bottom:1px solid rgba(0,0,0,.045);vertical-align:middle;color:var(--ink-2)}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:rgba(0,0,0,.015)}
+  td.name{color:var(--ink);font-weight:600;white-space:nowrap}
+  td.mono{font-family:var(--mono);font-size:11px;white-space:nowrap}
+
+  .tl{position:relative;margin:14px 0 0}
+  .tl::before{content:"";position:absolute;left:78px;top:10px;bottom:10px;width:1px;background:var(--line-2)}
+  .tl-item{display:grid;grid-template-columns:78px 1fr;padding-bottom:14px;position:relative}
+  .tl-year{font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:right;padding:10px 20px 0 0}
+  .tl-body{position:relative;margin-left:22px;background:var(--card);border:1px solid var(--line);
+    border-radius:8px;padding:10px 14px;transition:.2s}
+  .tl-body::before{content:"";position:absolute;left:-28px;top:15px;width:8px;height:8px;border-radius:50%;
+    background:var(--paper);border:2px solid var(--line-2);transition:.2s}
+  .tl-item:hover .tl-body{border-color:var(--line-2);transform:translateX(2px)}
+  .tl-item:hover .tl-body::before{border-color:var(--accent);background:var(--accent)}
+  .tl-title{font-weight:650;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+  .tl-title .org{font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400}
+  .tl-desc{font-size:12.8px;color:var(--ink-2);margin-top:2px;line-height:1.65}
+  .tl-item.era .tl-body{background:var(--accent-soft);border-color:#e6c8bd}
+
+  .chip{display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;
+    padding:1px 7px;border-radius:99px;line-height:1.7}
+  .c-found{background:#f0e6d2;color:#7a5a1c}
+  .c-arch{background:#ece4f2;color:#5c3a7a}
+  .c-scale{background:#e3ecf5;color:#1f4e79}
+  .c-eff{background:#e0efe6;color:#2f6b4f}
+
+  ul.clean{list-style:none;padding:0;margin:14px 0}
+  ul.clean li{position:relative;padding:0 0 12px 22px;font-size:14px;color:var(--ink-2);line-height:1.8}
+  ul.clean li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;
+    background:var(--accent);opacity:.65}
+  ul.clean li b{color:var(--ink)}
+
+  .callout{border-left:3px solid var(--accent);background:linear-gradient(90deg,var(--accent-soft),transparent 88%);
+    padding:13px 18px;border-radius:0 8px 8px 0;margin:22px 0;font-size:14px;color:var(--ink-2);line-height:1.85}
+  .callout b{color:var(--ink)}
+  .callout code{font-family:var(--mono);font-size:.92em;background:rgba(0,0,0,.05);padding:1px 5px;border-radius:3px}
+  .callout.blue{border-color:var(--blue);background:linear-gradient(90deg,var(--blue-soft),transparent 88%)}
+  .callout.green{border-color:var(--green);background:linear-gradient(90deg,var(--green-soft),transparent 88%)}
+
+  figure{margin:22px 0;text-align:center}
+  figure svg{max-width:100%;height:auto}
+  figcaption{font-size:12px;color:var(--muted);margin-top:8px;font-family:var(--mono);letter-spacing:.02em}
+
+  .hm{display:grid;gap:1.5px;width:max-content}
+  .hm i{width:18px;height:18px;border-radius:2px;display:block;background:#f1eee5;
+    transition:background .25s,transform .2s}
+  .hm i.on{background:rgba(178,58,30,.72)}
+  .hm i.diag{outline:1.5px solid var(--ink);outline-offset:-1.5px}
+
+  /* ---- inline mini panel ---- */
+  .mini{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px 16px;margin:20px 0}
+  .mini .mt{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--accent);margin-bottom:10px;text-transform:uppercase}
+
+  /* ---- position demos ---- */
+  .pm-wrap{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .pm-grid{display:grid;gap:2px;width:max-content}
+  .pm-grid .cell{width:26px;height:26px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:8px;color:rgba(255,255,255,.85);transition:background .25s}
+  .pm-axis{display:grid;gap:2px;width:max-content}
+  .pm-axis span{height:26px;display:flex;align-items:center;font-family:var(--serif);font-size:12px;color:var(--muted)}
+  .pm-corner{width:26px;height:26px}
+
+  .poscmp{display:grid;grid-template-columns:1fr 1px 1fr;gap:20px;align-items:start}
+  .poscol{min-width:0}
+  .posh{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--muted)}
+  .posdiv{background:var(--line);width:1px;height:100%}
+  .posq{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.02em}
+  .posverdict{margin-top:18px;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.75}
+  .posverdict.same{background:rgba(178,58,30,.07);border:1px solid rgba(178,58,30,.25);color:#8f2d16}
+  .posverdict.diff{background:rgba(47,107,79,.07);border:1px solid rgba(47,107,79,.25);color:#2f6b4f}
+  .poscmp .bar{grid-template-columns:26px 1fr 44px}
+  .poscmp .bar .lab{font-size:13px}
+  .posviz{text-align:center}
+  #rp-ladder svg{max-width:660px}
+  .posviz svg{width:100%;max-width:560px;height:auto;display:block;margin:0 auto}
+
+  /* ---- ffn strip ---- */
+  .ffnstrip{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;margin:20px 0}
+  .ffnstrip .fsb{flex:1 1 120px;background:var(--card);border:1px solid var(--line);border-radius:9px;
+    padding:12px 14px;text-align:center}
+  .ffnstrip .fsb.wide{flex:1.4 1 170px;background:var(--green-soft);border-color:#b3d6c2}
+  .ffnstrip .fsb b{display:block;font-family:var(--serif);font-size:22px;color:var(--ink);line-height:1.2}
+  .ffnstrip .fsb.wide b{color:var(--green)}
+  .ffnstrip .fsb span{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .ffnstrip .fsa{align-self:center;font-size:15px;color:var(--line-2);white-space:nowrap;padding:0 2px}
+
+  /* ---- block legend & stepper ---- */
+  .legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:16px;font-size:11.5px;color:var(--muted)}
+  .legend .li{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .legend .sw{width:15px;height:10px;border-radius:2px;border:1px solid;display:inline-block}
+  .legend .ln{width:20px;display:inline-block}
+
+
+  .stepctl{display:flex;align-items:center;gap:7px;margin-top:14px;flex-wrap:wrap}
+  .stepctl button{font:inherit;font-size:12px;padding:4px 12px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);transition:.15s;line-height:1.6}
+  .stepctl button:hover{border-color:var(--ink-2);color:var(--ink)}
+  .stepctl .cnt{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-left:2px}
+  .stepctl .tip{font-size:11.5px;color:var(--muted);margin-left:6px}
+
+
+  .zone-note .zidx{font-family:var(--mono);font-size:9.5px;color:var(--line-2);margin-left:auto;white-space:nowrap}
+  .zone-note p{margin:6px 0 0;font-size:12.8px;line-height:1.85}
+  .zfig{background:var(--paper);border:1px solid var(--line);border-radius:8px;
+    padding:10px 12px 8px;margin:12px 0 10px;text-align:center}
+  .zfig svg{width:100%;height:auto;display:block;margin:0 auto}
+
+  /* ---- block diagram ---- */
+  .blockwrap{display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:center}
+  .zone{cursor:pointer;transition:.18s}
+  .zone:hover rect,.zone:hover circle{filter:brightness(.96)}
+  .zone.on rect,.zone.on circle{stroke:var(--accent);stroke-width:2}
+  .zone-note{border:1px solid var(--line);border-radius:9px;padding:13px 15px;background:var(--paper);
+    min-height:118px;font-size:13px;color:var(--ink-2);line-height:1.8}
+  .zone-note .zt{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+    font-weight:650;color:var(--ink);font-size:13.5px;margin-bottom:5px}
+  .zone-note .zm{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.04em;margin-bottom:6px}
+
+  /* ---- evo toggle ---- */
+  .evo{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .evocol{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .evocol h4{margin:0 0 4px;font-size:13px}
+  .evocol .sub{font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:12px}
+  .evorow{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 0;
+    border-bottom:1px dashed rgba(0,0,0,.06)}
+  .evorow:last-child{border-bottom:0}
+  .evorow .k{color:var(--muted);font-family:var(--mono);font-size:10px}
+  .evorow .v{color:var(--ink);font-weight:600}
+  .evorow .v.old{color:#8a6a1f}
+  .evorow .v.new{color:var(--green)}
+
+  /* ---- sampler ---- */
+  .samp-row{display:grid;grid-template-columns:60px 1fr 52px 44px;align-items:center;gap:9px;
+    font-size:12.5px;padding:3px 0;transition:opacity .2s}
+  .samp-row .tk{font-family:var(--serif);font-size:14px;text-align:right;color:var(--ink)}
+  .samp-row .tr{display:block;height:14px;background:var(--paper-2);border-radius:3px;overflow:hidden}
+  .samp-row .fl{display:block;height:100%;border-radius:3px;background:var(--accent);
+    animation:grow .35s cubic-bezier(.2,.8,.3,1)}
+  .samp-row .pc{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:right}
+  .samp-row .mark{font-family:var(--mono);font-size:9px;text-align:center;color:var(--line-2)}
+  .samp-row.cut{opacity:.32}
+  .samp-row.cut .fl{background:var(--line-2)}
+  .samp-row.picked .fl{background:var(--green)}
+  .samp-row.picked .tk{color:var(--green)}
+
+  /* ---- prefill/decode ---- */
+  .pd-row{display:flex;gap:5px;flex-wrap:wrap;margin:14px 0;align-items:center}
+  .pd-cell{width:34px;height:34px;border-radius:5px;border:1px solid var(--line);background:var(--paper);
+    display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:13px;
+    transition:background .25s,border-color .25s,transform .25s}
+  .pd-cell.prompt{background:var(--blue-soft);border-color:#b9d0e2}
+  .pd-cell.active{background:var(--accent);color:#fff;border-color:var(--accent);transform:translateY(-2px)}
+  .pd-cell.done{background:#efe9dc;border-color:var(--line-2)}
+  .pd-cell.new{background:var(--green-soft);border-color:#a9cdb9;color:var(--green)}
+
+  .refs{columns:2;column-gap:34px;font-size:12.3px;color:var(--ink-2);margin-top:6px}
+  .refs li{break-inside:avoid;margin-bottom:8px;line-height:1.55}
+  @media(max-width:760px){.refs{columns:1}}
+
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+
+  #top{position:fixed;right:24px;bottom:24px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);cursor:pointer;font-size:14px;opacity:0;pointer-events:none;
+    transition:.25s;box-shadow:0 4px 16px -8px rgba(0,0,0,.35)}
+  #top.on{opacity:1;pointer-events:auto}
+
+  @media(max-width:960px){
+    .shell{grid-template-columns:1fr}
+    aside{position:sticky;top:0;height:auto;z-index:20;background:rgba(247,245,239,.95);
+      backdrop-filter:blur(10px);border-right:0;border-bottom:1px solid var(--line);
+      padding:10px 16px;flex-direction:row;align-items:center;gap:14px;overflow-x:auto}
+    .brand,.side-note{display:none}
+    nav{flex-direction:row;gap:3px;margin:0;overflow:visible}
+    nav .grp{display:none}
+    nav a{white-space:nowrap;font-size:12px;padding:4px 8px}
+    nav a span{display:none}
+    main{padding:0 18px 90px}
+    header{padding:40px 0 28px}
+    .blockwrap,.evo{grid-template-columns:1fr}
+    .tl::before{left:54px}
+    .tl-item{grid-template-columns:54px 1fr}
+    .tl-year{font-size:10px;padding-right:12px}
+    .tl-body{margin-left:16px}
+    .tl-body::before{left:-22px}
+  }
+  @media print{
+    aside,#progress,#top{display:none}
+    .shell{display:block}
+    main{padding:0}
+    .demo,.vcard,.tl-body{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div class="shell">
+
+<aside>
+  <div class="brand">
+    <b>Transformer 与 Decoder-only</b>
+    How a model learns<br>to say the next word
+  </div>
+  <nav id="toc">
+    <div class="grp">核心循环</div>
+    <a href="#next"><span>01</span>下一个词</a>
+    <a href="#block"><span>02</span>一个 block 里有什么</a>
+    <div class="grp">零件</div>
+    <a href="#residual"><span>03</span>残差流</a>
+    <a href="#ffn"><span>04</span>FFN 与参数</a>
+    <a href="#mask"><span>05</span>因果掩码</a>
+    <div class="grp">输入输出</div>
+    <a href="#input"><span>06</span>切词</a>
+    <a href="#position"><span>07</span>位置编码</a>
+    <div class="grp">整机</div>
+    <a href="#scale"><span>08</span>从 block 到模型</a>
+    <a href="#output"><span>09</span>输出与采样</a>
+    <a href="#train"><span>10</span>训练</a>
+    <a href="#infer"><span>11</span>推理</a>
+    <div class="grp">定位</div>
+    <a href="#compare"><span>12</span>为什么 decoder-only 赢了</a>
+    <a href="#modern"><span>13</span>零件的十项替换</a>
+    <a href="#timeline"><span>14</span>时间线</a>
+    <a href="#refs"><span>15</span>参考文献</a>
+  </nav>
+  <div class="side-note">
+    15 节 · 13 个交互演示<br>
+    以 decoder-only 为主线，其余作对照
+  </div>
+</aside>
+
+<main>
+
+<header>
+  <div class="kicker">从科普到架构</div>
+  <h1>Transformer：<br>一个模型怎么学会<em>说下一个词</em></h1>
+  <p class="lede">
+    GPT、Claude、Llama、DeepSeek——它们的骨架是同一个东西：
+    <strong>把一串 token 送进几十层相同的模块，最后输出「下一个词最可能是什么」。</strong>
+    整个训练过程就是把这个预测做准，整个生成过程就是把这个预测重复几千次。
+    这一篇从那一句话开始，一层层拆到 2025 年的完整配方。
+  </p>
+  <p class="lede" style="font-size:14.5px;color:var(--muted);margin-top:-6px">
+    配套：<a href="attention-illustrated.html">注意力机制专题</a>（那一篇只讲注意力，这一篇讲整机）
+  </p>
+</header>
+
+<!-- ============ 01 NEXT TOKEN ============ -->
+<section id="next">
+  <div class="sec-head"><div class="sec-num">01</div><h2>下一个词：整个架构只为这一件事存在</h2></div>
+  <p class="sec-sub">你看到的「对话」，在模型眼里只是「续写」。它没有意图、没有计划，只有一步：给定前文，算下一个 token 的概率分布。</p>
+
+  <p>先看一个具体动作。下面这句话，模型要回答的是「<b>真</b>后面接什么」：</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 一次前向，输出一个分布</span><span class="hint">点任意候选词</span></div>
+    <div class="demo-body">
+      <div class="tokrow" id="nt-ctx"></div>
+      <p class="step-text" id="nt-q" style="text-align:center;color:var(--muted);font-size:13px;margin:0 0 14px"></p>
+      <div class="bars" id="nt-bars"></div>
+    </div>
+    <div class="demo-foot" id="nt-foot"></div>
+  </div>
+
+  <p>模型不会只输出一个词，<b>它输出的是整个词表上的一串分数</b>——通常是 10 万到 20 万个候选，每个都带一个概率。然后按某种策略从里面挑一个（第 09 节讲怎么挑），把它接到末尾，再重新算一遍。</p>
+  <p>这就是<b>自回归</b>（autoregressive）：把自己刚写出的词，当作下一次的输入。</p>
+
+  <figure style="margin:22px 0 8px">
+    <svg viewBox="0 0 640 132" role="img" aria-label="自回归循环">
+      <defs>
+        <marker id="ar3" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 z" fill="#bdb6a6"/>
+        </marker>
+      </defs>
+      <rect x="4" y="26" width="182" height="46" rx="7" fill="#fffdf8" stroke="#c8c1b0"/>
+      <text x="95" y="45" text-anchor="middle" font-size="10.5" fill="#767b85">已写出的文本</text>
+      <text x="95" y="62" text-anchor="middle" font-size="12" fill="#14161b" font-family="Songti SC,serif">今天 天气 真</text>
+
+      <path d="M188,49 L208,49" stroke="#bdb6a6" stroke-width="1.4" fill="none" marker-end="url(#ar3)"/>
+
+      <rect x="212" y="26" width="190" height="46" rx="7" fill="#f6e6de" stroke="#e6c8bd"/>
+      <text x="307" y="45" text-anchor="middle" font-size="10.5" fill="#a2604a">前向一次</text>
+      <text x="307" y="62" text-anchor="middle" font-size="11" fill="#b23a1e" font-weight="600">得到下一个词的概率</text>
+
+      <path d="M404,49 L424,49" stroke="#bdb6a6" stroke-width="1.4" fill="none" marker-end="url(#ar3)"/>
+
+      <rect x="428" y="26" width="112" height="46" rx="7" fill="#e2efe7" stroke="#b3d6c2"/>
+      <text x="484" y="45" text-anchor="middle" font-size="10.5" fill="#4d8a6b">选一个</text>
+      <text x="484" y="62" text-anchor="middle" font-size="13" fill="#2f6b4f" font-weight="600" font-family="Songti SC,serif">好</text>
+
+      <path d="M484,74 L484,104 L95,104 L95,74" stroke="#c8c1b0" stroke-width="1.4" fill="none" marker-end="url(#ar3)"/>
+      <text x="290" y="120" text-anchor="middle" font-size="10" fill="#767b85">拼接到末尾，把整段重新算一遍</text>
+    </svg>
+    <figcaption>自回归：输出变成下一轮的输入</figcaption>
+  </figure>
+
+  <div class="analogy">
+    <div class="lbl">关键认知</div>
+    <p>模型内部<b>没有「正在说话」这个状态</b>。它每一次前向，都是从头把整个上下文重新读一遍、重新算一遍。所以「记住之前说了什么」不是靠记忆，而是靠把之前的内容原样再喂进去一次——这也是为什么长对话会变慢、变贵（第 11 节）。</p>
+  </div>
+
+  <div class="callout">
+    <b>一句话定义：</b>decoder-only 的 Transformer，是一个把「变长序列」映射到「下一个 token 的概率分布」的函数。
+    所有复杂度——几十层、几千亿参数——都服务于把这一步做准。
+  </div>
+</section>
+
+<!-- ============ 02 BLOCK ============ -->
+<section id="block">
+  <div class="sec-head"><div class="sec-num">02</div><h2>一个 block 里有什么</h2></div>
+  <p class="sec-sub">整台机器只有一个零件被重复几十次。搞懂这一个，就搞懂了全部。</p>
+
+  <p>decoder-only 模型 = <b>embedding + N × 同一个 block + 输出层</b>。这个 block 只有两个子层：<b>注意力</b>（负责在 token 之间交换信息）和 <b>前馈网络</b>（负责在每个 token 内部做计算）。</p>
+
+  <p>先记住两个符号，后面全靠它们：<b>d</b> 是每个 token 的向量长度（也叫 d<sub>model</sub>），也就是残差流的宽度；<b>N</b> 是 block 重复的次数。GPT-3 的 d 是 12288、N 是 96；Llama 3 8B 的 d 是 4096、N 是 32。下面会反复出现 <b>4d</b>，意思是「四倍宽」。</p>
+  <p>点下面图里的任意一块，看它到底在做什么。</p>
+
+  <div class="demo">
+    <div class="demo-head">
+      <span class="t">交互演示 · 一个 decoder block</span>
+      <span class="hint">点击部件查看</span>
+    </div>
+    <div class="demo-body">
+      <div class="blockwrap">
+        <svg viewBox="0 0 320 420" width="392" role="img" aria-label="decoder block 结构图" id="blockmap">
+          <defs>
+            <marker id="blk" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 z" fill="#c8c1b0"/>
+            </marker>
+            <marker id="za" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto">
+              <path d="M0,0 L5,2.5 L0,5 z" fill="#bdb6a6"/>
+            </marker>
+          </defs>
+
+          <!-- residual stream -->
+          <text x="24" y="215" transform="rotate(-90 24 215)" text-anchor="middle"
+            font-family="ui-monospace,monospace" font-size="8" letter-spacing="1.2" fill="#bdb6a6">RESIDUAL</text>
+          <path d="M46,382 L46,36" stroke="#c8c1b0" stroke-width="2" fill="none" marker-end="url(#blk)"/>
+
+          <!-- 0 input -->
+          <g class="zone" data-z="0">
+            <rect x="12" y="366" width="68" height="26" rx="6" fill="#e4edf4" stroke="#b9d0e2"/>
+            <text x="46" y="383" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#1f4e79">x (输入)</text>
+          </g>
+
+          <!-- 1 LN1 -->
+          <path d="M46,347 L96,347" stroke="#c8c1b0" stroke-width="1.2" fill="none"/>
+          <g class="zone" data-z="1">
+            <rect x="96" y="330" width="192" height="34" rx="7" fill="#fffdf8" stroke="#c8c1b0"/>
+            <text x="192" y="347" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#14161b" font-weight="600">LayerNorm</text>
+            <text x="192" y="359" text-anchor="middle" font-family="ui-monospace,monospace" font-size="8.5" fill="#767b85">归一化，稳住数值</text>
+          </g>
+
+          <!-- 2 attention -->
+          <path d="M192,330 L192,316" stroke="#c8c1b0" stroke-width="1.2" fill="none"/>
+          <g class="zone" data-z="2">
+            <rect x="96" y="262" width="192" height="54" rx="7" fill="#f6e6de" stroke="#e6c8bd"/>
+            <text x="192" y="283" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" fill="#b23a1e" font-weight="650">Self-Attention</text>
+            <text x="192" y="299" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" fill="#a2604a">token 之间交换信息</text>
+            <text x="192" y="311" text-anchor="middle" font-family="ui-monospace,monospace" font-size="8" fill="#a2604a">因果掩码 · 只能看左边</text>
+          </g>
+
+          <!-- 3 add (attn) -->
+          <path d="M192,262 L192,240 L56,240" stroke="#c8c1b0" stroke-width="1.2" fill="none"/>
+          <g class="zone" data-z="3">
+            <circle cx="46" cy="240" r="10" fill="#fffdf8" stroke="#c8c1b0" stroke-width="1.5"/>
+            <text x="46" y="244" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#14161b">+</text>
+          </g>
+
+          <!-- 4 LN2 -->
+          <path d="M46,193 L96,193" stroke="#c8c1b0" stroke-width="1.2" fill="none"/>
+          <g class="zone" data-z="4">
+            <rect x="96" y="176" width="192" height="34" rx="7" fill="#fffdf8" stroke="#c8c1b0"/>
+            <text x="192" y="193" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#14161b" font-weight="600">LayerNorm</text>
+            <text x="192" y="205" text-anchor="middle" font-family="ui-monospace,monospace" font-size="8.5" fill="#767b85">再来一次</text>
+          </g>
+
+          <!-- 5 FFN -->
+          <path d="M192,176 L192,162" stroke="#c8c1b0" stroke-width="1.2" fill="none"/>
+          <g class="zone" data-z="5">
+            <rect x="96" y="108" width="192" height="54" rx="7" fill="#e2efe7" stroke="#b3d6c2"/>
+            <text x="192" y="129" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" fill="#2f6b4f" font-weight="650">Feed-Forward (FFN)</text>
+            <text x="192" y="145" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" fill="#4d8a6b">逐 token 独立计算</text>
+            <text x="192" y="157" text-anchor="middle" font-family="ui-monospace,monospace" font-size="8" fill="#4d8a6b">中间升到 4 倍宽</text>
+          </g>
+
+          <!-- 6 add (ffn) -->
+          <path d="M192,108 L192,86 L56,86" stroke="#c8c1b0" stroke-width="1.2" fill="none"/>
+          <g class="zone" data-z="6">
+            <circle cx="46" cy="86" r="10" fill="#fffdf8" stroke="#c8c1b0" stroke-width="1.5"/>
+            <text x="46" y="90" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#14161b">+</text>
+          </g>
+
+          <!-- 7 output -->
+          <g class="zone" data-z="7">
+            <text x="62" y="52" font-family="ui-monospace,monospace" font-size="9.5" fill="#767b85">→ 下一层</text>
+            <text x="62" y="66" font-family="ui-monospace,monospace" font-size="8.5" fill="#c8c1b0">重复 ×N 次</text>
+          </g>
+        </svg>
+
+        <div>
+          <div class="zone-note" id="zone-note"></div>
+
+          <div class="legend">
+            <span class="li"><span class="sw" style="background:#fffdf8;border-color:#c8c1b0"></span>归一化</span>
+            <span class="li"><span class="sw" style="background:#f6e6de;border-color:#e6c8bd"></span>注意力</span>
+            <span class="li"><span class="sw" style="background:#e2efe7;border-color:#b3d6c2"></span>FFN</span>
+            <span class="li"><span class="sw" style="background:#e4edf4;border-color:#b9d0e2"></span>输入 / 输出</span>
+            <span class="li"><span class="ln" style="border-top:2px solid #c8c1b0"></span>残差流主干</span>
+          </div>
+
+          <div class="stepctl">
+            <button id="z-prev" title="上一步">←</button>
+            <button id="z-next" title="下一步">→</button>
+            <span class="cnt" id="z-cnt">1 / 8</span>
+            <span class="tip">点击任意部件，或按 → 沿数据流走一遍</span>
+          </div>
+
+        </div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      按 → 沿着数据流走一遍。图里没画 dropout 和 bias（现代模型大多去掉了）。
+    </div>
+  </div>
+
+  <h3>补一句：Q、K、V 到底是怎么来的<span class="pa">线性投影，不是查表</span></h3>
+  <p>上一节的演示里，每个 token 都在「发出查询、挂出键、携带值」。这三个东西不是查表查出来的，而是<b>用三个矩阵去乘它当前的向量</b>。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">一个 token 的 Q、K、V 从哪来</span><span class="hint">同一份 x，三个矩阵</span></div>
+    <div class="demo-body">
+      <div class="posviz">
+        <svg viewBox="0 0 470 178">
+          <defs>
+            <marker id="qv" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto">
+              <path d="M0,0 L5,2.5 L0,5 z" fill="#bdb6a6"/>
+            </marker>
+          </defs>
+
+          <!-- x -->
+          <rect x="8" y="52" width="40" height="72" rx="5" fill="rgba(31,78,121,.16)" stroke="#b9d0e2"/>
+          <text x="28" y="84" text-anchor="middle" font-size="11" fill="#1f4e79" font-weight="600">x</text>
+          <text x="28" y="99" text-anchor="middle" font-size="8" fill="#5a7d9e">d 维</text>
+
+          <!-- 分支箭头 -->
+          <path d="M50,88 C60,88 60,32 72,32" stroke="#bdb6a6" stroke-width="1.1" fill="none" marker-end="url(#qv)"/>
+          <path d="M50,88 L72,88" stroke="#bdb6a6" stroke-width="1.1" fill="none" marker-end="url(#qv)"/>
+          <path d="M50,88 C60,88 60,146 72,146" stroke="#bdb6a6" stroke-width="1.1" fill="none" marker-end="url(#qv)"/>
+
+          <!-- 三个矩阵 -->
+          <rect x="78" y="20" width="104" height="24" rx="4" fill="#fffdf8" stroke="#c8c1b0"/>
+          <text x="130" y="36" text-anchor="middle" font-size="9.5" fill="#3d434e">W_Q　d × d<tspan font-size="7" dy="2">k</tspan></text>
+          <rect x="78" y="76" width="104" height="24" rx="4" fill="#fffdf8" stroke="#c8c1b0"/>
+          <text x="130" y="92" text-anchor="middle" font-size="9.5" fill="#3d434e">W_K　d × d<tspan font-size="7" dy="2">k</tspan></text>
+          <rect x="78" y="132" width="104" height="24" rx="4" fill="#fffdf8" stroke="#c8c1b0"/>
+          <text x="130" y="148" text-anchor="middle" font-size="9.5" fill="#3d434e">W_V　d × d<tspan font-size="7" dy="2">k</tspan></text>
+
+          <path d="M184,32 L206,32" stroke="#bdb6a6" stroke-width="1.1" fill="none" marker-end="url(#qv)"/>
+          <path d="M184,88 L206,88" stroke="#bdb6a6" stroke-width="1.1" fill="none" marker-end="url(#qv)"/>
+          <path d="M184,146 L206,146" stroke="#bdb6a6" stroke-width="1.1" fill="none" marker-end="url(#qv)"/>
+
+          <!-- 结果 -->
+          <rect x="212" y="20" width="52" height="24" rx="4" fill="#f6e6de" stroke="#e6c8bd"/>
+          <text x="238" y="36" text-anchor="middle" font-size="11" fill="#b23a1e" font-weight="600">q</text>
+          <rect x="212" y="76" width="52" height="24" rx="4" fill="#f6e6de" stroke="#e6c8bd"/>
+          <text x="238" y="92" text-anchor="middle" font-size="11" fill="#b23a1e" font-weight="600">k</text>
+          <rect x="212" y="132" width="52" height="24" rx="4" fill="#e2efe7" stroke="#b3d6c2"/>
+          <text x="238" y="148" text-anchor="middle" font-size="11" fill="#2f6b4f" font-weight="600">v</text>
+
+          <text x="286" y="36" font-size="9" fill="#767b85">「我在找什么」</text>
+          <text x="286" y="92" font-size="9" fill="#767b85">「我能被什么找到」</text>
+          <text x="286" y="148" font-size="9" fill="#767b85">「我实际携带什么」</text>
+
+          <text x="8" y="176" font-size="8.5" fill="#9a9384">同一个 x，乘三个不同的矩阵，得到三种角色</text>
+        </svg>
+      </div>
+    </div>
+    <div class="demo-foot">
+      三个矩阵都是训练出来的参数，形状是 d × d<sub>k</sub>（d<sub>k</sub> 通常是 64 或 128，等于 d 除以头数）。
+    </div>
+  </div>
+
+  <p><b>关键在于：这是矩阵乘法，不是查表。</b>embedding 表确实是查表——每个 token id 对应一行向量。但 q、k、v 是拿<strong>这个位置当前的向量 x</strong> 去乘三个不同的权重矩阵得到的。所以同一个词在不同上下文里，q、k、v 完全不同。</p>
+
+  <p><b>而且 x 本身也在变。</b>第 1 层的 x 是「token embedding + 位置」；到第 20 层，x 已经是残差流累积出来的表示，混进了整段上下文的信息。所以同一句话里的「狗」，在第 1 层和第 20 层的 q 可能截然不同——这就是「表示随层数加深」的具体体现。</p>
+
+  <div class="callout blue">
+    <b>为什么是三个矩阵而不是一个？</b>因为一个 token 同时扮演三种角色：它要<b>发问</b>（q）、要被别人<b>检索到</b>（k）、还要在被选中时<b>提供内容</b>（v）。
+    用三组独立的权重，模型可以学着让「我要找什么」和「我有什么」解耦——这是注意力能表达复杂关系的前提。
+  </div>
+
+  <p><b>注意那条竖线。</b>左边那条从下贯到上的线叫<b>残差流</b>（residual stream）。两个子层的输出都是「加」回这条线上的，而不是替换它。这个设计看起来是个小细节，实际上是深度网络能训起来的关键——下一节专门讲。</p>
+
+  <div class="callout">
+    <b>一句话概括 block：</b>注意力在 token 之间横向搬运信息，FFN 在每个 token 内部纵向加工信息，残差流把它们串起来。
+    重复 N 次，深度就换来了抽象层次。
+  </div>
+</section>
+
+<!-- ============ 03 RESIDUAL ============ -->
+<section id="residual">
+  <div class="sec-head"><div class="sec-num">03</div><h2>残差流：一条贯穿全模型的「黑板」</h2></div>
+  <p class="sec-sub">现代 Transformer 最容易被忽略、却最影响理解的一个设计。</p>
+
+  <p>把残差流想成一块从第一层挂到最后一层的黑板。每一层不「重写」黑板，而是<b>往上面添几笔</b>：注意力写的是「我从别的 token 那里问到了什么」，FFN 写的是「我自己算出了什么」。下一层看到的，是历史上所有笔迹的累加。</p>
+
+  <div class="analogy">
+    <div class="lbl">类比</div>
+    <p>不是「传话游戏」（每层把内容改写成新的一份，信息一次次失真），而是<b>接力批注</b>：每个人都往同一份文档上补充，原文始终在。层数再多，第 1 层写的东西也不会被覆盖掉。</p>
+  </div>
+
+  <figure style="margin:26px 0">
+    <svg viewBox="0 0 640 148" role="img" aria-label="传话游戏与接力批注的对比">
+      <defs>
+        <marker id="ar2" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 z" fill="#bdb6a6"/>
+        </marker>
+      </defs>
+
+      <text x="4" y="12" font-family="ui-monospace,monospace" font-size="9.5" letter-spacing="1.2" fill="#9c3a22">传话游戏 · 每层重写</text>
+      <g>
+        <circle cx="32" cy="52" r="15" fill="#f6e6de" stroke="#e6c8bd"/>
+        <circle cx="112" cy="52" r="15" fill="#f6e6de" stroke="#e6c8bd" opacity=".8"/>
+        <circle cx="192" cy="52" r="15" fill="#f6e6de" stroke="#e6c8bd" opacity=".58"/>
+        <circle cx="272" cy="52" r="15" fill="#f6e6de" stroke="#e6c8bd" opacity=".36"/>
+        <g stroke="#bdb6a6" stroke-width="1.3" fill="none">
+          <path d="M49,52 L95,52" marker-end="url(#ar2)"/>
+          <path d="M129,52 L175,52" marker-end="url(#ar2)"/>
+          <path d="M209,52 L255,52" marker-end="url(#ar2)"/>
+        </g>
+        <g font-size="9" fill="#a08b80" text-anchor="middle">
+          <text x="32" y="82">第 1 层</text>
+          <text x="112" y="82">第 2 层</text>
+          <text x="192" y="82">第 3 层</text>
+          <text x="272" y="82">第 4 层</text>
+        </g>
+        <text x="152" y="112" text-anchor="middle" font-size="10" fill="#767b85">信息每过一层就失真一点</text>
+      </g>
+
+      <line x1="322" y1="14" x2="322" y2="120" stroke="#e4dfd2" stroke-width="1"/>
+
+      <text x="348" y="12" font-family="ui-monospace,monospace" font-size="9.5" letter-spacing="1.2" fill="#2f6b4f">接力批注 · 只做加法</text>
+      <g>
+        <path d="M352,96 L628,96" stroke="#c8c1b0" stroke-width="2" fill="none" marker-end="url(#ar2)"/>
+        <rect x="368" y="66" width="54" height="18" rx="4" fill="#e2efe7" stroke="#b3d6c2"/>
+        <text x="395" y="79" text-anchor="middle" font-size="9" fill="#2f6b4f">注意力 +</text>
+        <rect x="452" y="66" width="54" height="18" rx="4" fill="#e2efe7" stroke="#b3d6c2"/>
+        <text x="479" y="79" text-anchor="middle" font-size="9" fill="#2f6b4f">FFN +</text>
+        <rect x="536" y="66" width="54" height="18" rx="4" fill="#e2efe7" stroke="#b3d6c2"/>
+        <text x="563" y="79" text-anchor="middle" font-size="9" fill="#2f6b4f">注意力 +</text>
+        <g stroke="#b3d6c2" stroke-width="1">
+          <path d="M395,84 L395,96"/><path d="M479,84 L479,96"/><path d="M563,84 L563,96"/>
+        </g>
+        <text x="490" y="112" text-anchor="middle" font-size="10" fill="#767b85">第 1 层写的东西，第 60 层还在</text>
+      </g>
+    </svg>
+    <figcaption>同一条信息在两种网络里的命运</figcaption>
+  </figure>
+
+  <p>为什么这很重要？两个原因：</p>
+  <p><b>第一，梯度有高速公路。</b>反向传播时，残差连接提供了「直接跳过所有中间层」的路径。没有它，60 层的网络梯度早就衰减到零了。</p>
+  <p><b>第二，它让「微调」变得可解释。</b>研究者在残差流上做线性探针，能读出「这个模型现在认为这句话是正面还是负面」「它准备输出数字还是字母」——这些信息是以叠加的方式编码在那一串向量里的。</p>
+
+  <div class="callout blue">
+    <b>一个由此推出的现代做法：Pre-LN。</b>原版 Transformer 是「先算，再归一化，再加回」（Post-LN），训练深层时很不稳定。
+    现在的模型几乎都改成「<b>先归一化，再算，再加回</b>」（Pre-LN）——保证残差流本身始终是干净的累加，不被归一化打断。
+  </div>
+
+  <div class="callout blue">
+    <b>一个必须澄清的疑问：反复归一化，会不会把早期信息冲淡、让后期的占更多？</b><br>
+    不会——但要把它拆成两件事看。<br><br>
+    <b>① 残差流本身从不被归一化。</b>Pre-LN 的结构是「取一份主干的副本 → 归一化 → 送进子层 → 输出加回主干」。
+    主干上永远是纯加法，每项系数都是 1。<b>没有任何机制放大后期、压缩前期。</b>
+    归一化作用在副本上，而且是对整个向量的统一缩放——所有分量一起被乘同一个数，彼此比例不变。<br><br>
+    <b>② 但确实有一个真实效应：主干的范数会随深度增长。</b>每层都往里加东西，加得越多，总量越大。
+    于是早期那部分在总量里占的<b>比例</b>自然下降——这不是归一化造成的，是累加本身的性质。<br><br>
+    <b>③ 这解释了两个工程现象：</b>为什么模型最后还要再接一个 final LayerNorm（把涨大的主干压回来，才敢送进输出层）；
+    以及为什么 GPT-2 在初始化时要把残差分支的权重乘 <code>1/√N</code>（N 是残差层数）——就是为了压住这种累积增长。<br><br>
+    <b>④ 经验上，深层确实贡献更小。</b>已有研究直接删掉模型后半段的层，性能几乎不掉。
+    所以「后期占比高」这个直觉在方向上没错，但原因不是 LN 偏心，而是加法累积把早期信号稀释了。
+  </div>
+
+  <h3>由此得到一个有用的读法</h3>
+  <p>看到任何新架构，先问：<b>它动了残差流，还是动了两条支路？</b></p>
+  <ul class="clean">
+    <li>换注意力（MHA → GQA → MLA）——动支路，残差流不动。</li>
+    <li>换归一化（LayerNorm → RMSNorm）——动的是支路入口。</li>
+    <li>把 FFN 换成 MoE——动支路，但每个 token 走不同专家。</li>
+    <li>加跨层连接、改残差缩放——这才真动了主干。</li>
+  </ul>
+  <p>绝大多数「新架构」，其实只动了支路。这也是为什么它们能顺利替换进现有模型：主干没变。</p>
+</section>
+
+<!-- ============ 04 FFN ============ -->
+<section id="ffn">
+  <div class="sec-head"><div class="sec-num">04</div><h2>FFN：参数的大头，却在做最不起眼的事</h2></div>
+  <p class="sec-sub">很多人以为 Transformer 的参数主要在注意力上。算一下会发现完全相反。</p>
+
+  <p>FFN 的结构朴素到有点意外：<b>升维 → 激活 → 降维</b>。每个 token 独立走一遍，token 之间完全不交流。</p>
+
+  <div class="ffnstrip">
+    <div class="fsb"><b>d</b><span>输入：每个 token 一个向量</span></div>
+    <div class="fsa">→</div>
+    <div class="fsb wide"><b>4d</b><span>升维，非线性在宽的那层发生</span></div>
+    <div class="fsa">→</div>
+    <div class="fsb"><b>d</b><span>降回原维度，才能加回残差</span></div>
+  </div>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 参数量去哪了</span><span class="hint">拖动滑块</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>d<sub>model</sub></label>
+        <input type="range" id="pm-d" min="512" max="8192" step="256" value="4096">
+        <span class="out" id="pm-dout">4096</span>
+      </div>
+      <div class="ctl">
+        <label>层数 N</label>
+        <input type="range" id="pm-n" min="6" max="96" step="1" value="32">
+        <span class="out" id="pm-nout">32</span>
+      </div>
+      <div class="ctl">
+        <label>FFN 倍率</label>
+        <input type="range" id="pm-r" min="2" max="8" step="0.5" value="4">
+        <span class="out" id="pm-rout">×4</span>
+      </div>
+      <div class="bars" id="pm-bars" style="margin-top:6px"></div>
+      <div class="stats">
+        <div class="stat hi"><div class="k">总参数</div><div class="v" id="pm-total">—</div></div>
+        <div class="stat"><div class="k">FFN 占比</div><div class="v" id="pm-ffnpct">—</div></div>
+        <div class="stat"><div class="k">注意力占比</div><div class="v" id="pm-attnpct">—</div></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      按 MHA、词表 12.8 万、embedding 与输出层不共享权重估算。真实模型还会加入 GQA、MoE 等改动，比例会变。
+    </div>
+  </div>
+
+  <p>在典型的稠密模型里，<b>FFN 占了大约三分之二的参数</b>。注意力只占三分之一左右。这和直觉相反，但很好理解：注意力的四个投影矩阵是 d×d 量级，而 FFN 是两个 d×4d 的矩阵，参数量是前者的两倍。</p>
+
+  <h3>那 FFN 到底在算什么</h3>
+  <p>早期的解释是「特征变换」。后来的研究给出了更具体的图景：FFN 的中间层像一个<b>键值记忆库</b>——每个中间神经元对某类模式敏感（比如「这是个地名」「这里该输出数字」），激活后由第二个矩阵把对应内容写回残差流。</p>
+  <figure style="margin:20px 0 6px">
+    <svg viewBox="0 0 640 132" role="img" aria-label="FFN 作为键值记忆">
+      <defs>
+        <marker id="ar4" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 z" fill="#bdb6a6"/>
+        </marker>
+      </defs>
+
+      <text x="0" y="14" font-size="9.5" font-family="ui-monospace,monospace" letter-spacing="1" fill="#767b85">输入</text>
+      <g>
+        <rect x="0" y="26" width="14" height="14" rx="2" fill="#e4edf4" stroke="#b9d0e2"/>
+        <rect x="0" y="44" width="14" height="14" rx="2" fill="#e4edf4" stroke="#b9d0e2"/>
+        <rect x="0" y="62" width="14" height="14" rx="2" fill="#e4edf4" stroke="#b9d0e2"/>
+        <rect x="0" y="80" width="14" height="14" rx="2" fill="#e4edf4" stroke="#b9d0e2"/>
+      </g>
+      <path d="M26,60 L64,60" stroke="#bdb6a6" stroke-width="1.4" fill="none" marker-end="url(#ar4)"/>
+
+      <text x="76" y="14" font-size="9.5" font-family="ui-monospace,monospace" letter-spacing="1" fill="#767b85">中间层 · 每个神经元是一个「模式检测器」</text>
+      <g>
+        <circle cx="86" cy="60" r="7" fill="#f1eee5" stroke="#ded9cc"/>
+        <circle cx="112" cy="60" r="7" fill="#f1eee5" stroke="#ded9cc"/>
+        <circle cx="138" cy="60" r="7" fill="#b23a1e" stroke="#8f2d16"/>
+        <circle cx="164" cy="60" r="7" fill="#f1eee5" stroke="#ded9cc"/>
+        <circle cx="190" cy="60" r="7" fill="#f1eee5" stroke="#ded9cc"/>
+        <circle cx="216" cy="60" r="7" fill="#b23a1e" stroke="#8f2d16"/>
+        <circle cx="242" cy="60" r="7" fill="#f1eee5" stroke="#ded9cc"/>
+        <circle cx="268" cy="60" r="7" fill="#f1eee5" stroke="#ded9cc"/>
+        <circle cx="294" cy="60" r="7" fill="#f1eee5" stroke="#ded9cc"/>
+        <circle cx="320" cy="60" r="7" fill="#f1eee5" stroke="#ded9cc"/>
+      </g>
+      <text x="203" y="88" text-anchor="middle" font-size="9.5" fill="#a2604a">只有少数被点亮：比如「这是个地名」「这里该输出数字」</text>
+
+      <path d="M338,60 L376,60" stroke="#bdb6a6" stroke-width="1.4" fill="none" marker-end="url(#ar4)"/>
+
+      <text x="392" y="14" font-size="9.5" font-family="ui-monospace,monospace" letter-spacing="1" fill="#767b85">写回残差流</text>
+      <g>
+        <rect x="392" y="30" width="120" height="13" rx="2" fill="#e2efe7" stroke="#b3d6c2"/>
+        <rect x="392" y="49" width="120" height="13" rx="2" fill="#e2efe7" stroke="#b3d6c2"/>
+        <rect x="392" y="68" width="120" height="13" rx="2" fill="#e2efe7" stroke="#b3d6c2"/>
+        <rect x="392" y="87" width="120" height="13" rx="2" fill="#e2efe7" stroke="#b3d6c2"/>
+      </g>
+      <text x="452" y="118" text-anchor="middle" font-size="9.5" fill="#4d8a6b">被点亮的那几个，决定了写入什么</text>
+    </svg>
+    <figcaption>FFN ≈ 一张很大的查表：键是激活模式，值是要写回的内容</figcaption>
+  </figure>
+
+  <p>这也解释了为什么<b>模型的知识大量存在 FFN 里</b>：事实性召回、语言风格、模板化的表达，主要靠这里；而注意力的职责更接近「把相关的上下文找出来给 FFN 用」。</p>
+
+  <div class="callout green">
+    <b>MoE 就是从这一步长出来的。</b>既然 FFN 是记忆库，那让不同的 token 走不同的 FFN（专家）就是自然的想法：
+    总参数可以做到几千亿，但每个 token 只激活其中一小部分，算力不涨。
+    第 13 节会把它放进「现代 block」里。
+  </div>
+</section>
+
+<!-- ============ 05 MASK ============ -->
+<section id="mask">
+  <div class="sec-head"><div class="sec-num">05</div><h2>因果掩码：decoder-only 的那条分界线</h2></div>
+  <p class="sec-sub">这一个设计，决定了「decoder-only」和「encoder-only」的全部差别。</p>
+
+  <p>训练时，一句话是整句一起喂进去的。但预测第 5 个词时，模型绝不能看到第 6 个词——那是答案。所以注意力矩阵被强制盖上一个下三角的「盖子」：<b>第 i 行只能看 1..i 列</b>。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 掩码决定了谁能看谁</span><span class="hint">切换模式</span></div>
+    <div class="demo-body">
+      <div class="segbtns" style="margin-bottom:14px">
+        <button class="on" data-mk="causal">因果（decoder）</button>
+        <button data-mk="full">双向（encoder）</button>
+      </div>
+      <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
+        <div>
+          <div class="hm" id="mk-grid"></div>
+          <div class="hm-legend" style="text-align:left;margin-top:8px">行 = 查询 token · 列 = 被看的 token</div>
+        </div>
+        <div style="flex:1;min-width:220px">
+          <div class="zone-note" id="mk-note" style="min-height:0"></div>
+        </div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      灰色格子被遮掉。因果模式下，每一行能看到的内容是「它自己和它左边」，所以第 i 个位置的输出天然就是一个「预测第 i+1 个词」的向量。
+    </div>
+  </div>
+
+  <h3>这条盖子带来的两个后果</h3>
+  <p><b>后果一：一次前向 = n 个预测。</b>这是 decoder-only 训练效率的来源。一句 100 个词的句子，训练时只跑一次前向，就同时产生了 100 个「下一个词」的预测，每个位置都在被监督。<b>没有哪个 token 是浪费的。</b></p>
+  <figure style="margin:20px 0 6px">
+    <svg viewBox="0 0 640 118" role="img" aria-label="输入与预测目标的错位对齐">
+      <defs>
+        <marker id="ar5" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto">
+          <path d="M0,0 L5,2.5 L0,5 z" fill="#d8b3a5"/>
+        </marker>
+      </defs>
+
+      <text x="0" y="39" font-size="10" fill="#767b85">送进去的</text>
+      <text x="0" y="91" font-size="10" fill="#767b85">要预测的</text>
+
+      <g font-size="12" font-family="Songti SC,serif" text-anchor="middle">
+        <rect x="64"  y="20" width="86" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="107" y="39" fill="#1f4e79">今天</text>
+        <rect x="154" y="20" width="86" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="197" y="39" fill="#1f4e79">天气</text>
+        <rect x="244" y="20" width="86" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="287" y="39" fill="#1f4e79">真</text>
+        <rect x="334" y="20" width="86" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="377" y="39" fill="#1f4e79">好</text>
+        <rect x="424" y="20" width="86" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="467" y="39" fill="#1f4e79">，</text>
+        <rect x="514" y="20" width="86" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="557" y="39" fill="#1f4e79">适合</text>
+      </g>
+
+      <g stroke="#d8b3a5" stroke-width="1.2">
+        <path d="M107,50 L107,68" marker-end="url(#ar5)"/>
+        <path d="M197,50 L197,68" marker-end="url(#ar5)"/>
+        <path d="M287,50 L287,68" marker-end="url(#ar5)"/>
+        <path d="M377,50 L377,68" marker-end="url(#ar5)"/>
+        <path d="M467,50 L467,68" marker-end="url(#ar5)"/>
+        <path d="M557,50 L557,68" marker-end="url(#ar5)"/>
+      </g>
+
+      <g font-size="12" font-family="Songti SC,serif" text-anchor="middle">
+        <rect x="64"  y="72" width="86" height="28" rx="5" fill="#f6e6de" stroke="#e6c8bd"/><text x="107" y="91" fill="#b23a1e">天气</text>
+        <rect x="154" y="72" width="86" height="28" rx="5" fill="#f6e6de" stroke="#e6c8bd"/><text x="197" y="91" fill="#b23a1e">真</text>
+        <rect x="244" y="72" width="86" height="28" rx="5" fill="#f6e6de" stroke="#e6c8bd"/><text x="287" y="91" fill="#b23a1e">好</text>
+        <rect x="334" y="72" width="86" height="28" rx="5" fill="#f6e6de" stroke="#e6c8bd"/><text x="377" y="91" fill="#b23a1e">，</text>
+        <rect x="424" y="72" width="86" height="28" rx="5" fill="#f6e6de" stroke="#e6c8bd"/><text x="467" y="91" fill="#b23a1e">适合</text>
+        <rect x="514" y="72" width="86" height="28" rx="5" fill="#f6e6de" stroke="#e6c8bd"/><text x="557" y="91" fill="#b23a1e">出门</text>
+      </g>
+    </svg>
+    <figcaption>六列 = 六个训练样本，一次前向全部算完</figcaption>
+  </figure>
+
+  <p><b>后果二：它不能做「双向理解」。</b>第 i 个位置永远看不到右边。所以做分类、检索、相似度这类需要看全句的任务，encoder-only（BERT 式）天然更合适——它能双向看。</p>
+
+  <div class="callout">
+    这就是 2018 年那道分岔的起点：<b>加不加盖子</b>。加了 → 只能生成，但训练信号密度极高；不加 → 理解能力强，但不能直接续写。
+    第 12 节讲这场路线之争怎么收场。
+  </div>
+</section>
+
+<!-- ============ 06 INPUT ============ -->
+<section id="input">
+  <div class="sec-head"><div class="sec-num">06</div><h2>输入侧：文字是怎么变成向量的</h2></div>
+  <p class="sec-sub">模型只认识数字。从一句话到一串向量，中间有两步：切词，和加位置。后者比看起来难得多，值得单独一节。</p>
+
+  <h3>第一步 · 切词：为什么是「子词」</h3>
+  <p>模型看到的不是字，也不是词，而是介于两者之间的 <b>subword</b>（子词）。常见词整个保留，生僻词切成几段——这样词表能控制在几万到十几万，同时任何输入都能被表示。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 一句话被切成几个 token</span><span class="hint">可编辑</span></div>
+    <div class="demo-body">
+      <input id="tk-input" value="Transformer 架构让长距离依赖变得容易建模。" style="width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px;background:var(--paper);color:var(--ink);outline:none">
+      <div class="tokrow" id="tk-out" style="justify-content:flex-start;margin-top:14px"></div>
+      <div class="stats">
+        <div class="stat"><div class="k">字符数</div><div class="v" id="tk-chars">—</div></div>
+        <div class="stat hi"><div class="k">token 数</div><div class="v" id="tk-count">—</div></div>
+        <div class="stat"><div class="k">平均每 token</div><div class="v" id="tk-ratio">—</div></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      这是一个<b>近似演示</b>，用常见中文词表和英文词干做启发式切分，不是真实 BPE 结果。真实 tokenizer 由语料统计训练得到，切法会不同。
+    </div>
+  </div>
+
+  <p>为什么是子词而不是整词？两个理由：<b>词表不能无限大</b>（每个词都要一条 embedding，占参数），<b>但也不能只按字符切</b>（序列会变得太长，注意力成本按长度平方涨）。BPE 就是在中间找一个平衡点。</p>
+
+  <p>切完以后，每个 token 查表得到一个 d 维向量。到这一步，模型手里是一堆<b>没有顺序</b>的向量——接下来要解决的问题是：怎么让它们知道谁在前谁在后。</p>
+</section>
+
+<!-- ============ 06B POSITION ============ -->
+<section id="position">
+  <div class="sec-head"><div class="sec-num">07</div><h2>位置编码：一个被低估的难题</h2></div>
+  <p class="sec-sub">注意力天生不知道词序。更麻烦的是：要求它既要懂相对距离，又要能外推到没见过长度，还不能加参数。三条同时满足，过去八年一直在打这个仗。</p>
+
+  <p>先把问题说清楚。注意力算的是 q·k 的内积——纯粹的内容匹配。对同一个查询词，它给每个词分配多少权重，<b>只取决于这些词本身，和它们排在第几无关</b>。所以「猫追狗」和「狗追猫」在它眼里是同一袋词。位置信息必须从外部注入。</p>
+
+  <div class="demo" id="pos-demo">
+    <div class="demo-head"><span class="t">交互演示 · 同一个词袋，两种顺序</span><span class="hint">切换位置编码</span></div>
+    <div class="demo-body">
+      <div class="segbtns" style="margin-bottom:16px">
+        <button class="on" data-pmode="nope">不加位置编码</button>
+        <button data-pmode="rope">加 RoPE</button>
+      </div>
+
+      <div class="poscmp">
+        <div class="poscol">
+          <div class="posh">原句 · 猫追狗</div>
+          <div class="tokrow" id="pos-a" style="justify-content:flex-start;margin:6px 0 4px"></div>
+          <div class="posq">↑ 查询词，在末位，能看到全部三个词</div>
+          <div class="bars" id="pos-bars-a" style="margin-top:10px"></div>
+        </div>
+        <div class="posdiv"></div>
+        <div class="poscol">
+          <div class="posh">打乱后 · 狗追猫</div>
+          <div class="tokrow" id="pos-b" style="justify-content:flex-start;margin:6px 0 4px"></div>
+          <div class="posq">↑ 查询词，同样在末位，看到的是同一批词</div>
+          <div class="bars" id="pos-bars-b" style="margin-top:10px"></div>
+        </div>
+      </div>
+
+      <div class="posverdict" id="pos-verdict"></div>
+    </div>
+    <div class="demo-foot">
+      两边查询都是「它」，都在末位，所以<b>因果掩码下能看到的词完全一样</b>（猫、追、狗、它）。区别只在它们的顺序。
+    </div>
+  </div>
+
+  <h3>三条要求，互相打架</h3>
+  <p><b>① 要能表示相对距离。</b>「相隔 3 个词」比「在绝对位置 517」更有意义。如果只给绝对位置，模型见到训练时没出现过的位置就懵了。</p>
+  <p><b>② 要能外推。</b>训练用 4K，推理要 32K——多出来的位置模型从没见过。理想的位置方案应该让「距离」这个概念自然延伸出去，而不是硬编码。</p>
+  <p><b>③ 不能加太多参数或计算。</b>位置编码要在每一层、每个 token 上生效，代价必须可忽略。</p>
+
+  <div class="callout">
+    <b>这三条很难同时满足，下面是八年的账。</b>
+  </div>
+
+  <h3>演进：从「加在输入上」到「转在 q·k 里」</h3>
+
+  <div class="demo" id="pos-evo">
+    <div class="demo-head"><span class="t">交互演示 · 四种位置方案怎么算</span><span class="hint">点击切换</span></div>
+    <div class="demo-body">
+      <div class="segbtns" id="pos-tabs" style="margin-bottom:16px">
+        <button class="on" data-pw="abs">绝对位置（正弦）</button>
+        <button data-pw="rel">相对位置偏置</button>
+        <button data-pw="rope">RoPE 旋转</button>
+        <button data-pw="nope">NoPE 不加</button>
+      </div>
+      <div class="posviz" id="pos-viz"></div>
+      <div class="zone-note" id="pos-viz-note" style="min-height:0;margin-top:14px"></div>
+    </div>
+    <div class="demo-foot">
+      示意图都是简化版：真实的正弦编码有 d/2 个不同频率，RoPE 把它们作用在每一对维度上。
+    </div>
+  </div>
+
+  <h3>RoPE 到底做了什么：拆到维度级</h3>
+  <p>上面那句「旋转」太抽象了。真实的 RoPE 不是把整个 d 维向量转一下——<b>它是把向量切成若干对，每对在一个二维平面里各自转</b>。下面一步步拆。</p>
+
+  <h3>① 把一个向量切成若干对，每对单独转</h3>
+  <p>一个头的向量维度是 d<sub>k</sub>（比如 128）。RoPE 把它按顺序切成 <b>d<sub>k</sub>/2 = 64 对</b>，第 i 对是第 2i 和第 2i+1 维。每一对当作一个二维平面里的向量，按位置 m 转一个角度。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 一对维度在平面里转</span><span class="hint">拖动位置</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>位置 m</label>
+        <input type="range" id="rp-m" min="0" max="40" step="1" value="5">
+        <span class="out" id="rp-m-out">5</span>
+      </div>
+      <div class="ctl">
+        <label>第几对 i</label>
+        <input type="range" id="rp-i" min="0" max="7" step="1" value="0">
+        <span class="out" id="rp-i-out">0</span>
+      </div>
+      <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:center;justify-content:center">
+        <svg viewBox="0 0 300 232" width="300" style="flex:0 0 auto" id="rp-plane"></svg>
+        <div style="flex:1;min-width:200px" id="rp-read"></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      角度 = m × θ，其中 θ 按指数递减（第 i 对：θ = base^(−2i/d)）。第 0 对转得最快，越往后越慢。
+    </div>
+  </div>
+
+  <p>用公式写出来就是这样。设一对维度里的两个数为 (x, y)，位置是 m：</p>
+  <div class="demo" style="margin-top:14px">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx" style="font-size:clamp(15px,1.8vw,19px);line-height:2.4;white-space:normal">
+        (x, y) &nbsp;→&nbsp; ( x·cos(mθ) − y·sin(mθ), &nbsp; x·sin(mθ) + y·cos(mθ) )
+      </div>
+      <p class="step-text" style="text-align:center;margin:8px 0 0">
+        这就是一个标准的二维旋转矩阵。θ 只跟「第几对」有关，m 只跟「位置」有关——两者相乘就是这一对的旋转角。
+      </p>
+    </div>
+  </div>
+
+  <h3>② 关键性质：内积只跟「位置差」有关</h3>
+  <p>旋转矩阵有个漂亮的性质：<b>先转 a 再转 b，等于直接转 a+b</b>。所以两个向量各转各的之后求内积，等价于<b>只把其中一个转「两者的差」</b>：</p>
+
+  <div class="demo" style="margin-top:14px">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx" style="font-size:clamp(15px,1.8vw,20px);line-height:2.2;white-space:normal">
+        ⟨R<sub>m</sub> q, &nbsp;R<sub>n</sub> k⟩ &nbsp;=&nbsp; ⟨q, &nbsp;R<sub>n−m</sub> k⟩
+      </div>
+      <p class="step-text" style="text-align:center;margin:8px 0 0">
+        左边是两个都转了；右边只有一个转。两者数值完全相等——<b>位置信息被「压缩」成了 n−m 这一个数</b>。
+      </p>
+    </div>
+  </div>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 验证：改位置但不改距离，分数不变</span><span class="hint">拖动 m 和 n</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>查询位置 m</label>
+        <input type="range" id="rp-mm" min="0" max="60" step="1" value="5">
+        <span class="out" id="rp-mm-out">5</span>
+      </div>
+      <div class="ctl">
+        <label>键位置 n</label>
+        <input type="range" id="rp-nn" min="0" max="60" step="1" value="8">
+        <span class="out" id="rp-nn-out">8</span>
+      </div>
+      <div class="bars" id="rp-score"></div>
+      <div class="zone-note" id="rp-verdict" style="min-height:0;margin-top:12px"></div>
+    </div>
+    <div class="demo-foot">
+      固定 n−m，随便平移这两个位置，分数一模一样。这就是「相对位置编码」的含义——而且它是从几何里自动长出来的，不是查表查出来的。
+    </div>
+  </div>
+
+  <h3>③ 64 对维度，64 种转速：一张「频率阶梯」</h3>
+  <p>每一对的 θ 都不同，而且成指数递减：<b>θ<sub>i</sub> = base<sup>−2i/d</sup></b>。所以第 0 对转得飞快，最后一对几乎不转。</p>
+  <p>这有直接的语义：<b>高频维度管近距离，低频维度管远距离。</b>高频那几对在相邻几个位置上就转完一圈，能精细区分「隔 1 个」和「隔 2 个」；低频那几对要几百上千个位置才转一圈，负责分辨「隔 100 个」和「隔 5000 个」。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 频率阶梯与 base</span><span class="hint">切换 base</span></div>
+    <div class="demo-body">
+      <div class="segbtns" style="margin-bottom:14px">
+        <button class="on" data-base="10000">base = 10,000（原版）</button>
+        <button data-base="500000">base = 500,000</button>
+        <button data-base="1000000">base = 1,000,000（Qwen3）</button>
+      </div>
+      <div class="posviz" id="rp-ladder"></div>
+      <div class="stats">
+        <div class="stat"><div class="k">最快一对的波长</div><div class="v" id="rp-wmin">—</div></div>
+        <div class="stat hi"><div class="k">最慢一对的波长</div><div class="v" id="rp-wmax">—</div></div>
+        <div class="stat"><div class="k">跨度</div><div class="v" id="rp-wspan">—</div></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      「波长」= 转完一整圈需要的 token 数。波长覆盖面越宽，能同时分辨的尺度越多。
+    </div>
+  </div>
+
+  <div class="callout blue">
+    <b>这就解释了为什么长上下文模型的 base 要调大。</b>base 越大，最慢那一对的波长越长——base 从 1 万提到 100 万，
+    最长波长从约 5 万位置涨到约 500 万位置。
+    <b>如果最长波长比你训练时的上下文还短，序列末尾的位置就开始「绕圈」，位置关系混叠。</b>
+  </div>
+
+  <h3>④ 为什么只转 q 和 k，不转 v</h3>
+  <p>因为位置只影响<b>「谁该看谁」</b>，不影响「看到了什么」。注意力权重由 q·k 决定，在这里注入位置就够了；v 是取走的内容，转它只会让输出多转一个角度，不改变权重分配——纯属浪费。</p>
+
+  <h3>⑤ 实现上的两种写法</h3>
+  <p>公式里说的是「相邻两维配一对」(2i, 2i+1)，但很多开源实现用的是另一种等价写法：<b>把向量从中间切成前后两半，(x<sub>j</sub>, x<sub>j+d/2</sub>) 配成一对</b>（业内叫 rotate_half）。两种写法数学等价，只是维度重排不同，效率上前者略优、后者实现更简单。</p>
+
+  <h3>为什么这个设计赢了</h3>
+  <p><b>关键技巧是把位置写进内积，而不是写进向量。</b>与其问「位置 5 的向量长什么样」，不如问「位置 5 和位置 8 的内积，能不能只跟距离 3 有关」。
+  RoPE 的答案是：让内积里只剩一个差值项。</p>
+
+  <ul class="clean">
+    <li><b>零参数。</b>没有任何可学习的参数表——角度由位置和频率直接算出来。</li>
+    <li><b>零查表。</b>不像可学习位置嵌入那样「训练时没见过就没有向量」，任何位置都能算。</li>
+    <li><b>相对性写在几何里。</b>不是训练出来的近似相对性，是旋转矩阵的恒等式保证的精确相对性。</li>
+    <li><b>代价极小。</b>只是每层对 q、k 各做一次逐元素乘加，可以在融合进 kernel 后几乎免费。</li>
+  </ul>
+
+  <div class="callout">
+    <b>把这一节压缩成一句话：</b>RoPE 把每个头的向量切成 64 对，每对按位置转一个角度；
+    因为旋转可以合成，两个 token 的内积自动只依赖位置差；再配上指数递减的频率阶梯，
+    就同时拿到了<b>近距离的精细分辨</b>（高频那几对）和<b>远距离的粗略定位</b>（低频那几对）。
+  </div>
+
+  <h3>外推：RoPE 也要做手术</h3>
+  <p>RoPE 本身只是「允许」外推。直接拿 4K 训练的模型跑 32K，注意力分数会随距离剧烈震荡，效果崩。所以还要配合频率调整：</p>
+  <ul class="clean">
+    <li><b>位置插值（PI）</b>：把 32K 的位置压缩回 4K 的范围，相当于把新长度「挤」进训练过的区间。简单有效，但高频信息会糊。</li>
+    <li><b>NTK 缩放 / YaRN</b>：按频率分别处理——低频（管长程）拉伸，高频（管局部）少动。相当于给不同尺度用不同倍率。这个思路基本是当前标配。</li>
+    <li><b>微调</b>：任何外推方案都要配几百步长上下文微调，否则分布偏移太大。</li>
+  </ul>
+  <p>一句话：<b>RoPE 提供了可外推的几何结构，但真正把 4K 变 128K 的是频率缩放 + 少量微调。</b></p>
+
+  <h3>反向一步：干脆不加（NoPE）</h3>
+  <p>2023 年有个反直觉的发现：完全不加位置编码，只靠因果掩码，模型也能学会顺序——因为「只能看左边」这件事本身就隐含了方向信息。而且在长度外推上，NoPE 反而比加了绝对位置的模型更好。</p>
+  <p>代价是短序列上的表现略差。所以现在出现折中方案：<b>Llama 4 的 iRoPE</b> 把 RoPE 层和 NoPE 层交错排列，一部分层负责精确位置，一部分层自由泛化。</p>
+
+  <div class="callout">
+    <b>这一节和注意力专题的关系：</b>注意力专题里讲了更多机制细节（旋转矩阵怎么写、YaRN 的频率公式、不同模型的选择）；
+    这里只关心「为什么它是个难题、为什么最后收敛到 RoPE」。两篇可以对照看。
+  </div>
+</section>
+<section id="scale">
+  <div class="sec-head"><div class="sec-num">08</div><h2>从 block 到模型：几十层叠起来会发生什么</h2></div>
+  <p class="sec-sub">结构完全一样，差别只在几个数字：层数、宽度、头数。而就是这几个数字，决定了能力。</p>
+
+  <p>一个 GPT-2 small 和一个 DeepSeek-V3，block 的形状是同一个。差别只在这几个数字：</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>模型</th><th>层数 N</th><th>宽度 d</th><th>头数（KV 头）</th><th>参数</th></tr></thead>
+      <tbody>
+        <tr><td class="name">GPT-2 small</td><td class="mono">12</td><td class="mono">768</td><td class="mono">12（12）</td><td class="mono">124M</td></tr>
+        <tr><td class="name">GPT-3</td><td class="mono">96</td><td class="mono">12288</td><td class="mono">96（96）</td><td class="mono">175B</td></tr>
+        <tr><td class="name">Llama 3 8B</td><td class="mono">32</td><td class="mono">4096</td><td class="mono">32（8）</td><td class="mono">8B</td></tr>
+        <tr><td class="name">DeepSeek-V3</td><td class="mono">61</td><td class="mono">7168</td><td class="mono">128（128）</td><td class="mono">671B（激活 37B）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p style="font-size:12.5px;color:var(--muted)">头数一列的括号里是 KV 头数：GPT-2 与 GPT-3 每个查询头各有一套 K/V，Llama 3 则是 4 个查询头共享一套。</p>
+
+  <div class="callout">
+    <b>缩放定律（scaling law）说的是：</b>在这几个数字上按比例放大，损失会按幂律稳定下降。
+    这条经验规律是 2020 年之后整个行业敢往千亿参数砸钱的前提——它把「猜」变成了「算」。
+  </div>
+
+  <h3>深度为什么有用</h3>
+  <p>每一层都在上一层的表示上再抽象一层。经验上的分工大致是：</p>
+  <p><b>浅层</b>做词形、局部语法；<b>中层</b>做句法结构、实体识别、指代；<b>深层</b>做语义整合、任务意图、以及准备输出。层数越多，能串起来的推理步数越多——这也是为什么「思维链」对复杂任务有效：它把原本要在一层里完成的计算，摊到了多个 token 上，让模型有机会用更多层。</p>
+
+  <div class="callout blue">
+    <b>一个反直觉的观察：</b>模型的很多能力不是「平滑」出现的，而是在某个规模突然跃升（涌现）。
+    这让「小模型验证、大模型上线」的做法变得危险——小模型上没有的能力，大模型上可能有；反之亦然。
+  </div>
+</section>
+
+<!-- ============ 08 OUTPUT ============ -->
+<section id="output">
+  <div class="sec-head"><div class="sec-num">09</div><h2>输出侧：从一串分数到真正说出口</h2></div>
+  <p class="sec-sub">模型给出的永远是一个概率分布。怎么从里面挑词，是「同一模型不同性格」的主要来源。</p>
+
+  <p>最后一层输出每个位置一个 d<sub>model</sub> 维向量，乘上词表矩阵，得到 <b>logits</b>——词表大小的原始分数。softmax 之后变成概率。然后要做一个选择。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 温度、top-k、top-p 在做什么</span><span class="hint">拖动后点「抽一个」</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>温度 T</label>
+        <input type="range" id="sp-t" min="0.1" max="2" step="0.05" value="1">
+        <span class="out" id="sp-tout">1.00</span>
+      </div>
+      <div class="ctl">
+        <label>top-k</label>
+        <input type="range" id="sp-k" min="0" max="10" step="1" value="0">
+        <span class="out" id="sp-kout">关</span>
+      </div>
+      <div class="ctl">
+        <label>top-p</label>
+        <input type="range" id="sp-p" min="0.1" max="1" step="0.01" value="1">
+        <span class="out" id="sp-pout">1.00</span>
+      </div>
+      <div id="sp-rows" style="margin-top:6px"></div>
+      <div style="margin-top:14px;display:flex;gap:10px;align-items:center">
+        <button id="sp-draw" style="font:inherit;font-size:12.5px;padding:6px 16px;border-radius:99px;
+          border:1px solid var(--ink);background:var(--ink);color:var(--card);cursor:pointer">抽一个</button>
+        <span id="sp-result" style="font-size:13px;color:var(--muted)">—</span>
+      </div>
+    </div>
+    <div class="demo-foot">
+      被划掉的候选是被 top-k / top-p 裁掉的，裁剪后剩下的概率会重新归一化。真实模型还会加重复惩罚、频率惩罚等。
+    </div>
+  </div>
+
+  <p><b>温度</b>改的是分布的平滑程度：T 小 → 几乎总选第一名（确定、重复）；T 大 → 冷门词也有机会（发散、易胡说）。<b>top-k</b> 只保留分数最高的 k 个。<b>top-p</b>（核采样）保留累计概率刚好超过 p 的那一小撮——它比 top-k 更自适应：模型越确定，留下的候选越少。</p>
+
+  <div class="callout">
+    <b>所以「同一个模型」可以表现得完全不同。</b>T=0 的模型像个背诵机器，T=1.2 的模型像个话痨。
+    这不是模型变了，是采样策略变了。写代码、做数学通常用低温；头脑风暴用高温。
+  </div>
+</section>
+
+<!-- ============ 09 TRAIN ============ -->
+<section id="train">
+  <div class="sec-head"><div class="sec-num">10</div><h2>训练：一次前向，n 个预测，一个损失</h2></div>
+  <p class="sec-sub">预训练的整个过程简单到有点不可思议：拿一堆文本，让模型猜下一个词，猜错就改。</p>
+
+  <p>把一句话喂进去，因果掩码保证每个位置只能看到左边。于是：</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 一句话同时产生 n 个训练样本</span><span class="hint">悬停看某个位置</span></div>
+    <div class="demo-body">
+      <div class="tokrow" id="tr-tok"></div>
+      <div class="zone-note" id="tr-note" style="min-height:0"></div>
+    </div>
+    <div class="demo-foot">
+      这就是 teacher forcing：训练时不用模型自己的输出，永远喂真实的下文。所以整句可以并行算，不用像推理那样一个个生成。
+    </div>
+  </div>
+
+  <p>损失函数是交叉熵：在每个位置，看模型给「正确下一个词」分配了多少概率，取负对数。整句取平均。</p>
+
+  <div class="mini">
+    <div class="mt">拖一下 · 交叉熵到底在惩罚什么</div>
+    <div class="ctl" style="margin-bottom:10px">
+      <label>正确词的概率 p</label>
+      <input type="range" id="ce-p" min="1" max="99" step="1" value="70">
+      <span class="out" id="ce-pout">0.70</span>
+    </div>
+    <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+      <svg viewBox="0 0 300 134" width="300" style="flex:0 0 auto" id="ce-svg">
+        <line x1="34" y1="100" x2="292" y2="100" stroke="#ded9cc" stroke-width="1"/>
+        <line x1="34" y1="6" x2="34" y2="100" stroke="#ded9cc" stroke-width="1"/>
+        <text x="30" y="104" text-anchor="end" font-size="8" fill="#9a9384">0</text>
+        <text x="30" y="12" text-anchor="end" font-size="8" fill="#9a9384">4.6</text>
+        <text x="164" y="126" text-anchor="middle" font-size="8.5" fill="#9a9384">模型给正确词的置信度 p →</text>
+        <path id="ce-curve" d="" fill="none" stroke="#b23a1e" stroke-width="1.6" opacity=".55"/>
+        <circle id="ce-dot" cx="0" cy="0" r="4.5" fill="#b23a1e"/>
+        <line id="ce-vline" x1="0" y1="6" x2="0" y2="100" stroke="#d8b3a5" stroke-width="1" stroke-dasharray="2 3"/>
+      </svg>
+      <div style="flex:1;min-width:170px">
+        <div style="font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--muted);margin-bottom:4px">LOSS = −ln(p)</div>
+        <div id="ce-loss" style="font-family:var(--mono);font-size:30px;font-weight:600;color:var(--accent);line-height:1.1">0.36</div>
+        <div id="ce-note" style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.7"></div>
+      </div>
+    </div>
+  </div>
+
+
+  <p>注意一件事：<b>这里不需要任何人工标注。</b>文本本身就是标注——第 2 个词是第 1 个词的答案，第 3 个词是前两个词的答案。<b>这就是「自监督」的含义</b>，也是大模型能吃掉整个互联网的原因。</p>
+
+  <div class="callout blue">
+    <b>预训练 vs 后训练。</b>上面这一步叫预训练，产出的是「会续写」的模型，但它不会对话、不会遵循指令。
+    后面还要做指令微调（SFT）和偏好对齐（RLHF / DPO）——那些改变的是「它想怎么续写」，不改变架构。
+  </div>
+
+  <h3>为什么这一步能学到「理解」</h3>
+  <p>看起来「猜下一个词」很浅。但要在一个足够大的语料上把这件事做好，模型被迫学会：语法、事实、指代、逻辑、甚至代码的执行语义。因为这些都是「下一个词是什么」的隐藏变量。</p>
+  <p>这个视角有个直接推论：<b>模型的损失，是它对世界压缩程度的度量。</b>预测得越准，说明它对文本背后的规律建模得越好。</p>
+</section>
+
+<!-- ============ 10 INFER ============ -->
+<section id="infer">
+  <div class="sec-head"><div class="sec-num">11</div><h2>推理：为什么第一个字慢，后面快</h2></div>
+  <p class="sec-sub">同一个模型，两个完全不同的计算阶段。理解这个区别，就理解了大部分推理优化。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · prefill 与 decode</span><span class="hint">点开始</span></div>
+    <div class="demo-body">
+      <div class="pd-row" id="pd-row"></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:14px">
+        <button id="pd-run" style="font:inherit;font-size:12.5px;padding:6px 16px;border-radius:99px;
+          border:1px solid var(--ink);background:var(--ink);color:var(--card);cursor:pointer">开始生成</button>
+        <span id="pd-stage" style="font-family:var(--mono);font-size:11px;color:var(--muted)">等待</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="k">前向次数</div><div class="v" id="pd-fwd">0</div></div>
+        <div class="stat"><div class="k">KV cache</div><div class="v" id="pd-kv">0</div></div>
+        <div class="stat hi"><div class="k">阶段</div><div class="v" id="pd-phase">—</div></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      真实系统里 prefill 是<b>算力密集</b>（大矩阵乘），decode 是<b>带宽密集</b>（每步都要读一遍全部 KV cache）。所以两者的优化手段完全不同。
+    </div>
+  </div>
+
+  <h3>两个阶段的本质差别</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Prefill（预填充）</th><th>Decode（解码）</th></tr></thead>
+      <tbody>
+        <tr><td class="name">一次算几个 token</td><td>整段提示词，n 个并行</td><td>1 个</td></tr>
+        <tr><td class="name">瓶颈</td><td>算力：一次大矩阵乘</td><td>显存带宽：每步重读全部 KV</td></tr>
+        <tr><td class="name">GPU 在干什么</td><td>算得很满</td><td>大部分时间在等数据</td></tr>
+        <tr><td class="name">典型优化</td><td>分块、序列并行、FlashAttention</td><td>KV 压缩、连续批处理、推测解码</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>这就是为什么「首 token 延迟」和输入长度强相关，而「后续每个字的速度」和上下文长度强相关——前者是 prefill 的规模，后者是 decode 的步数。</p>
+
+  <div class="callout">
+    <b>由此推出两个工程结论：</b><br>
+    ① 想把吞吐做高，就要让多个请求共享同一批 KV cache（连续批处理、PagedAttention）。<br>
+    ② 想把成本降下来，就要让 KV cache 变小（GQA、MLA、量化、驱逐）——因为它是 decode 阶段唯一真正的瓶颈。
+  </div>
+
+</section>
+
+<!-- ============ 11 COMPARE ============ -->
+<section id="compare">
+  <div class="sec-head"><div class="sec-num">12</div><h2>三种架构：为什么 decoder-only 赢了</h2></div>
+  <p class="sec-sub">2018 年有三条路，2025 年只剩一条主干道。这不是技术上的必然，而是一连串取舍的结果。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">三种架构的分工</span><span class="hint">同一套 block，三种接法</span></div>
+    <div class="demo-body">
+      <svg viewBox="0 0 660 190" role="img" aria-label="三种 Transformer 架构对比">
+        <!-- encoder-only -->
+        <g>
+          <text x="105" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#14161b">Encoder-only</text>
+          <text x="105" y="33" text-anchor="middle" font-size="9" fill="#767b85" font-family="ui-monospace,monospace">BERT · 双向</text>
+          <rect x="30" y="46" width="150" height="46" rx="7" fill="#e4edf4" stroke="#b9d0e2"/>
+          <text x="105" y="66" text-anchor="middle" font-size="10.5" fill="#1f4e79" font-weight="600">双向注意力</text>
+          <text x="105" y="81" text-anchor="middle" font-size="9" fill="#5a7d9e" font-family="ui-monospace,monospace">每个位置看到全部</text>
+          <path d="M60,92 L60,112 M105,92 L105,112 M150,92 L150,112" stroke="#c8c1b0" stroke-width="1.2"/>
+          <rect x="30" y="112" width="150" height="34" rx="6" fill="#fffdf8" stroke="#c8c1b0"/>
+          <text x="105" y="133" text-anchor="middle" font-size="9.5" fill="#3d434e">分类 / 检索 / 嵌入</text>
+          <text x="105" y="166" text-anchor="middle" font-size="9" fill="#767b85">擅长理解，不能生成</text>
+        </g>
+        <!-- decoder-only -->
+        <g>
+          <text x="330" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#b23a1e">Decoder-only</text>
+          <text x="330" y="33" text-anchor="middle" font-size="9" fill="#a2604a" font-family="ui-monospace,monospace">GPT · Llama · 因果</text>
+          <rect x="255" y="46" width="150" height="46" rx="7" fill="#f6e6de" stroke="#e6c8bd"/>
+          <text x="330" y="66" text-anchor="middle" font-size="10.5" fill="#b23a1e" font-weight="600">因果注意力</text>
+          <text x="330" y="81" text-anchor="middle" font-size="9" fill="#a2604a" font-family="ui-monospace,monospace">每个位置只看左边</text>
+          <path d="M330,92 L330,112" stroke="#c8c1b0" stroke-width="1.2"/>
+          <rect x="255" y="112" width="150" height="34" rx="6" fill="#fffdf8" stroke="#c8c1b0"/>
+          <text x="330" y="133" text-anchor="middle" font-size="9.5" fill="#3d434e">下一个 token 分布</text>
+          <text x="330" y="166" text-anchor="middle" font-size="9" fill="#767b85">一个模型干所有事</text>
+        </g>
+        <!-- encoder-decoder -->
+        <g>
+          <text x="555" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#14161b">Encoder-Decoder</text>
+          <text x="555" y="33" text-anchor="middle" font-size="9" fill="#767b85" font-family="ui-monospace,monospace">T5 · 翻译</text>
+          <rect x="480" y="46" width="150" height="46" rx="7" fill="#e2efe7" stroke="#b3d6c2"/>
+          <text x="555" y="66" text-anchor="middle" font-size="10.5" fill="#2f6b4f" font-weight="600">编码器 + 解码器</text>
+          <text x="555" y="81" text-anchor="middle" font-size="9" fill="#4d8a6b" font-family="ui-monospace,monospace">交叉注意力连接</text>
+          <path d="M555,92 L555,112" stroke="#c8c1b0" stroke-width="1.2"/>
+          <rect x="480" y="112" width="150" height="34" rx="6" fill="#fffdf8" stroke="#c8c1b0"/>
+          <text x="555" y="133" text-anchor="middle" font-size="9.5" fill="#3d434e">序列到序列</text>
+          <text x="555" y="166" text-anchor="middle" font-size="9" fill="#767b85">强在翻译，但更重</text>
+        </g>
+      </svg>
+    </div>
+    <div class="demo-foot">三者用的是同一套 block，差别只在「盖不盖因果掩码」和「要不要第二个栈」。</div>
+  </div>
+
+  <h3>decoder-only 胜出的四个理由</h3>
+  <p><b>1. 训练信号密度最高。</b>一句 n 个词的句子，一次前向产生 n 个预测，每个位置都被监督。encoder-only 的 MLM 只随机遮 15% 的词；encoder-decoder 只在解码端监督。<b>同样的算力，decoder-only 拿到的梯度和文本量最多。</b></p>
+
+  <p><b>2. 一个模型干所有事。</b>分类、翻译、摘要、写代码，全部可以写成「给一段前文，续写后面」。不需要任务特定的头，不需要改结构。<b>这直接催生了 in-context learning</b>：把示例塞进提示词，模型就「学会了」——权重一个字没动。</p>
+
+  <p><b>3. 推理栈最简单。</b>只有一个栈、一份 KV cache、一条数据流。工程上可以极致优化（连续批处理、PagedAttention、推测解码）。encoder-decoder 有两套参数和交叉注意力，优化空间小得多。</p>
+
+  <p><b>4. 缩放最顺。</b>一旦认定了「就是预测下一个词」，所有算力都能无脑投进同一个目标函数，不需要在多个任务间分配。</p>
+
+  <div class="callout">
+    <b>代价也要说清楚。</b>decoder-only 在需要「看全句再回答」的任务上，效率天然低于 encoder-only：它只能靠单向注意力一层层把信息往后传。
+    所以做 embedding、检索、分类时，BERT 式模型仍然常见——不是怀旧，是结构确实更合适。
+  </div>
+
+  <h3>一句话总结这场路线之争</h3>
+  <p>不是 decoder-only 在每一项上都更强，而是<b>它把「通用」和「可扩展」这两件事同时做到了</b>。当模型大到一定程度，专用架构带来的那点效率优势，被「一个模型解决所有问题」的通用性优势盖过去了。</p>
+</section>
+
+<!-- ============ 12 MODERN ============ -->
+<section id="modern">
+  <div class="sec-head"><div class="sec-num">13</div><h2>2018 → 2025：同一个 block，零件几乎换了一遍</h2></div>
+  <p class="sec-sub">骨架没变。下面这十项改动，就是「GPT-1 和 Llama 3 差在哪」的完整答案。</p>
+
+  <div class="evo">
+    <div class="evocol">
+      <h4>2018 · GPT-1 式 block</h4>
+      <div class="sub">117M · 12 层 · d=768</div>
+      <div class="evorow"><span class="k">归一化</span><span class="v old">LayerNorm</span></div>
+      <div class="evorow"><span class="k">位置</span><span class="v old">学习式绝对位置</span></div>
+      <div class="evorow"><span class="k">注意力</span><span class="v old">MHA（全多头）</span></div>
+      <div class="evorow"><span class="k">激活</span><span class="v old">GELU</span></div>
+      <div class="evorow"><span class="k">FFN</span><span class="v old">两层，×4 维</span></div>
+      <div class="evorow"><span class="k">偏置项</span><span class="v old">有</span></div>
+      <div class="evorow"><span class="k">输出层</span><span class="v old">与 embedding 共享</span></div>
+    </div>
+    <div class="evocol">
+      <h4>2025 · Llama 3 式 block</h4>
+      <div class="sub">8B · 32 层 · d=4096</div>
+      <div class="evorow"><span class="k">归一化</span><span class="v new">RMSNorm（pre）</span></div>
+      <div class="evorow"><span class="k">位置</span><span class="v new">RoPE</span></div>
+      <div class="evorow"><span class="k">注意力</span><span class="v new">GQA（32 查 / 8 KV）</span></div>
+      <div class="evorow"><span class="k">激活</span><span class="v new">SwiGLU</span></div>
+      <div class="evorow"><span class="k">FFN</span><span class="v new">三层门控，×3.5 维</span></div>
+      <div class="evorow"><span class="k">偏置项</span><span class="v new">全去掉</span></div>
+      <div class="evorow"><span class="k">输出层</span><span class="v new">不共享</span></div>
+    </div>
+  </div>
+
+  <h3>逐条说清楚为什么改</h3>
+
+  <div class="cards">
+    <div class="vcard"><div class="top"><h4>LayerNorm → RMSNorm</h4><span class="yr">2019</span></div>
+      <p>去掉减均值这一步，只除以均方根。效果几乎不掉，速度更快。现在几乎所有的开源大模型都用它。</p>
+      <div class="cost"><b>换来</b>约 10% 的层内加速，实现更简单</div></div>
+
+    <div class="vcard"><div class="top"><h4>绝对位置 → RoPE</h4><span class="yr">2021</span></div>
+      <p>用旋转变换把相对位置写进 q·k。天然支持相对距离，还能通过频率缩放外推到更长上下文。</p>
+      <div class="cost"><b>换来</b>128K 以上的长上下文能力</div></div>
+
+    <div class="vcard"><div class="top"><h4>MHA → GQA</h4><span class="yr">2023</span></div>
+      <p>多个查询头共享一组 K/V。质量几乎不掉，KV cache 直接缩小数倍。推理成本的最大单项优化。</p>
+      <div class="cost"><b>换来</b>KV cache 缩到 1/4 ~ 1/8</div></div>
+
+    <div class="vcard"><div class="top"><h4>GELU → SwiGLU</h4><span class="yr">2020</span></div>
+      <p>用门控结构替代单点激活：两条支路一条过激活函数、一条直接乘上去。同等参数下效果更好。</p>
+      <div class="cost"><b>换来</b>更多参数用在 FFN 上，但质量提升抵得上</div></div>
+
+    <div class="vcard"><div class="top"><h4>去掉所有 bias</h4><span class="yr">2023</span></div>
+      <p>线性层不加偏置项。参数量略减，训练更稳定，对最终效果几乎无影响。PaLM 之后成为惯例。</p>
+      <div class="cost"><b>换来</b>更干净的计算图，方便融合与量化</div></div>
+
+    <div class="vcard"><div class="top"><h4>输出层不再共享</h4><span class="yr">2023</span></div>
+      <p>GPT-2 让输出矩阵和词嵌入共用一份参数（省内存），Llama 之后大多拆开。多一份参数，换一点表达自由度。</p>
+      <div class="cost"><b>换来</b>约 1% 的参数，少量质量提升</div></div>
+
+    <div class="vcard"><div class="top"><h4>FFN → MoE</h4><span class="yr">2024–25</span></div>
+      <p>把一个大 FFN 切成几十个专家，每个 token 只路由到其中一两个。总参数暴涨，激活参数不变。</p>
+      <div class="cost"><b>换来</b>同样的算力，换几倍的容量</div></div>
+  </div>
+
+  <h3>还有三处不那么显眼的改动</h3>
+  <p><b>Pre-LN 取代 Post-LN</b>：归一化挪到子层入口，残差流保持干净累加。这是深层模型能训稳的前提，GPT-1 时代就已经改了。</p>
+  <p><b>词表变大</b>：从 5 万涨到 12.8 万甚至 25 万。更少的 token 表示同样的文本，序列变短，注意力和 KV cache 都省。</p>
+  <p><b>上下文窗口暴涨</b>：从 512 到 128K、1M。这一条不是架构改动，而是位置编码 + 数据配比 + 工程（FlashAttention、序列并行）三者共同的结果。</p>
+
+  <div class="callout green">
+    <b>把这些改动放在一起看，会发现一个共同点：</b>它们几乎都不是为了「更聪明」，而是为了<b>同样的算力下更便宜、更稳、更能吃长文本</b>。
+    能力提升主要来自规模和数据；架构改动主要来自效率。这个分工值得记住。
+  </div>
+</section>
+
+<!-- ============ 13 TIMELINE ============ -->
+<section id="timeline">
+  <div class="sec-head"><div class="sec-num">14</div><h2>时间线：decoder-only 的八年</h2></div>
+  <p class="sec-sub">按「当时大家在解决什么问题」分组。</p>
+
+  <div class="tl">
+    <div class="tl-item era"><div class="tl-year">2017–18</div><div class="tl-body">
+      <div class="tl-title">阶段一 · 奠定骨架 <span class="org">Transformer → GPT / BERT</span><span class="chip c-found">起点</span></div>
+      <div class="tl-desc">注意力取代循环；随后分成「加因果掩码」和「不加」两条路。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2017.06</div><div class="tl-body">
+      <div class="tl-title">Attention Is All You Need</div>
+      <div class="tl-desc">编码器-解码器结构，6 层。当时是为了翻译，没人想到它会成为通用骨架。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2018.06</div><div class="tl-body">
+      <div class="tl-title">GPT-1：只用解码器 + 预训练 <span class="chip c-arch">decoder-only</span></div>
+      <div class="tl-desc">12 层、117M。证明「先在大语料上自监督预训练，再微调」这条路可行。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2018.10</div><div class="tl-body">
+      <div class="tl-title">BERT：双向编码器 <span class="chip c-arch">encoder-only</span></div>
+      <div class="tl-desc">MLM 掩码语言模型，在理解类任务上全面超过 GPT-1。此后两年，encoder 是主流。</div>
+    </div></div>
+
+    <div class="tl-item era"><div class="tl-year">2019–20</div><div class="tl-body">
+      <div class="tl-title">阶段二 · 规模开始说话 <span class="org">GPT-2 / GPT-3</span><span class="chip c-scale">缩放</span></div>
+      <div class="tl-desc">参数从 1.5B 到 175B，zero-shot 和 in-context learning 意外出现。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2019.02</div><div class="tl-body">
+      <div class="tl-title">GPT-2：15 亿参数，zero-shot</div>
+      <div class="tl-desc">不做微调也能完成多种任务。第一次让人意识到「预测下一个词」可能通向通用能力。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2020.05</div><div class="tl-body">
+      <div class="tl-title">GPT-3：175B 与 in-context learning <span class="chip c-scale">缩放</span></div>
+      <div class="tl-desc">把示例放进提示词，模型就能「学会」新任务，权重不动。few-shot 成为新范式。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2020.09</div><div class="tl-body">
+      <div class="tl-title">Scaling Laws：把「猜」变成「算」</div>
+      <div class="tl-desc">损失随参数量、数据量、算力按幂律下降。整个行业从此敢往大里投。</div>
+    </div></div>
+
+    <div class="tl-item era"><div class="tl-year">2021–22</div><div class="tl-body">
+      <div class="tl-title">阶段三 · 对齐与开源 <span class="org">InstructGPT / Chinchilla / ChatGPT</span><span class="chip c-arch">对齐</span></div>
+      <div class="tl-desc">架构基本冻结，重心转向「怎么让它听话」，以及「参数和数据的配比」。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2022.03</div><div class="tl-body">
+      <div class="tl-title">Chinchilla：数据被严重低估</div>
+      <div class="tl-desc">在固定算力下，参数和数据应该同步增长。此前的大模型几乎都「训练不足」。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2022.11</div><div class="tl-body">
+      <div class="tl-title">ChatGPT：RLHF 让 decoder-only 出圈</div>
+      <div class="tl-desc">架构没变，变的是后训练。一个「会续写」的模型被调成了「会对话」的助手。</div>
+    </div></div>
+
+    <div class="tl-item era"><div class="tl-year">2023–25</div><div class="tl-body">
+      <div class="tl-title">阶段四 · 开源追平与效率内卷 <span class="org">Llama / MoE / 长上下文</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">架构进入微调期：归一化、激活、注意力、位置逐项替换；MoE 与混合注意力成为新战场。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2023.02–07</div><div class="tl-body">
+      <div class="tl-title">Llama / Llama 2：开源权重时代</div>
+      <div class="tl-desc">RMSNorm + SwiGLU + RoPE + GQA 的组合被固定下来，成为此后几乎所有开源模型的模板。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2023.09</div><div class="tl-body">
+      <div class="tl-title">Mistral 7B · 滑动窗口注意力</div>
+      <div class="tl-desc">用局部注意力换长上下文效率，证明小模型也能靠架构取巧。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2024.05</div><div class="tl-body">
+      <div class="tl-title">DeepSeek-V2：MLA 与 MoE 结合</div>
+      <div class="tl-desc">把 KV cache 压成潜向量，同时用细粒度 MoE。中国团队在效率架构上开始领跑。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2024.12</div><div class="tl-body">
+      <div class="tl-title">DeepSeek-V3：671B 总参 / 37B 激活</div>
+      <div class="tl-desc">MoE + MLA + FP8 训练，用远低于同级的成本训出前沿模型。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2025</div><div class="tl-body">
+      <div class="tl-title">混合架构与稀疏注意力回归 <span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">Kimi Linear、Qwen3-Next 用线性层混合全注意力；DeepSeek-V3.2 用 DSA 把长上下文成本压到 O(n·k)。</div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ 14 REFS ============ -->
+<section id="refs">
+  <div class="sec-head"><div class="sec-num">15</div><h2>参考文献</h2></div>
+  <p class="sec-sub">按主题分组，链接为 arXiv 摘要页。</p>
+
+  <h3>骨架与奠基</h3>
+  <ol class="refs">
+    <li>Vaswani et al., <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>, 2017.</li>
+    <li>Radford et al., <a href="https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf">GPT-1: Improving Language Understanding by Generative Pre-Training</a>, 2018.</li>
+    <li>Devlin et al., <a href="https://arxiv.org/abs/1810.04805">BERT</a>, 2018.</li>
+    <li>Raffel et al., <a href="https://arxiv.org/abs/1910.10683">T5</a>, 2019.</li>
+  </ol>
+
+  <h3>规模与预训练</h3>
+  <ol class="refs" start="5">
+    <li>Radford et al., <a href="https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf">GPT-2</a>, 2019.</li>
+    <li>Brown et al., <a href="https://arxiv.org/abs/2005.14165">GPT-3: Language Models are Few-Shot Learners</a>, 2020.</li>
+    <li>Kaplan et al., <a href="https://arxiv.org/abs/2001.08361">Scaling Laws for Neural Language Models</a>, 2020.</li>
+    <li>Hoffmann et al., <a href="https://arxiv.org/abs/2203.15556">Chinchilla</a>, 2022.</li>
+    <li>Ouyang et al., <a href="https://arxiv.org/abs/2203.02155">InstructGPT / RLHF</a>, 2022.</li>
+  </ol>
+
+  <h3>现代零件</h3>
+  <ol class="refs" start="10">
+    <li>Zhang &amp; Sennrich, <a href="https://arxiv.org/abs/1910.07467">RMSNorm</a>, 2019.</li>
+    <li>Shazeer, <a href="https://arxiv.org/abs/2002.05202">GLU Variants Improve Transformer (SwiGLU)</a>, 2020.</li>
+    <li>Su et al., <a href="https://arxiv.org/abs/2104.09864">RoFormer / RoPE</a>, 2021.</li>
+    <li>Shazeer, <a href="https://arxiv.org/abs/1911.02150">MQA</a>, 2019.</li>
+    <li>Ainslie et al., <a href="https://arxiv.org/abs/2305.13245">GQA</a>, 2023.</li>
+    <li>Xiong et al., <a href="https://arxiv.org/abs/2002.04745">On Layer Normalization in the Transformer Architecture</a>, 2020.</li>
+    <li>Chen et al., <a href="https://arxiv.org/abs/2108.12409">ALiBi</a>, 2021.</li>
+    <li>Kazemnejad et al., <a href="https://arxiv.org/abs/2305.19466">NoPE: Length Generalization</a>, 2023.</li>
+    <li>Peng et al., <a href="https://arxiv.org/abs/2309.00071">YaRN</a>, 2023.</li>
+    <li>Chen et al., <a href="https://arxiv.org/abs/2306.15595">Position Interpolation</a>, 2023.</li>
+    <li>Elhage et al., <a href="https://transformer-circuits.pub/2021/framework/index.html">A Mathematical Framework for Transformer Circuits</a>, 2021.</li>
+    <li>Geva et al., <a href="https://arxiv.org/abs/2012.14913">Transformer Feed-Forward Layers Are Key-Value Memories</a>, 2020.</li>
+  </ol>
+
+  <h3>解码与推理</h3>
+  <ol class="refs" start="18">
+    <li>Holtzman et al., <a href="https://arxiv.org/abs/1904.09751">The Curious Case of Neural Text Degeneration (top-p)</a>, 2019.</li>
+    <li>Dao et al., <a href="https://arxiv.org/abs/2205.14135">FlashAttention</a>, 2022.</li>
+    <li>Kwon et al., <a href="https://arxiv.org/abs/2309.06180">PagedAttention / vLLM</a>, 2023.</li>
+    <li>Leviathan et al., <a href="https://arxiv.org/abs/2211.17192">Speculative Decoding</a>, 2022.</li>
+  </ol>
+
+  <h3>现代架构</h3>
+  <ol class="refs" start="22">
+    <li>Touvron et al., <a href="https://arxiv.org/abs/2302.13971">LLaMA</a>, 2023.</li>
+    <li>Jiang et al., <a href="https://arxiv.org/abs/2310.06825">Mistral 7B</a>, 2023.</li>
+    <li>DeepSeek-AI, <a href="https://arxiv.org/abs/2405.04434">DeepSeek-V2 (MLA + MoE)</a>, 2024.</li>
+    <li>DeepSeek-AI, <a href="https://arxiv.org/abs/2412.19437">DeepSeek-V3</a>, 2024.</li>
+    <li>Fedus et al., <a href="https://arxiv.org/abs/2101.03961">Switch Transformers (MoE)</a>, 2021.</li>
+    <li>Moonshot AI, <a href="https://arxiv.org/abs/2510.26692">Kimi Linear</a>, 2025.</li>
+    <li>Tay et al., <a href="https://arxiv.org/abs/2009.06732">Efficient Transformers: A Survey</a>, 2020.</li>
+  </ol>
+
+  <footer>
+    <span>整理于 2026-12 · 技术综述，非官方材料</span>
+    <span>公式与结论以原论文为准</span>
+  </footer>
+</section>
+
+</main>
+</div>
+<button id="top" title="回到顶部">↑</button>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+function soften(xs){
+  var m = Math.max.apply(null, xs);
+  var e = xs.map(function(x){ return Math.exp(x - m); });
+  var s = e.reduce(function(a,b){ return a+b; }, 0);
+  return e.map(function(x){ return x/s; });
+}
+function fmtPct(x, d){ return (x*100).toFixed(d === undefined ? 1 : d) + '%'; }
+
+/* ============ 01 next-token ============ */
+var NT = {
+  start: {
+    ctx: ["今天","天气","真"],
+    cands: [["好",0.46],["不错",0.20],["热",0.14],["冷",0.07],["糟",0.06],["适合",0.05],["怪",0.02]]
+  },
+  "好": {
+    ctx: ["今天","天气","真","好"],
+    cands: [["，",0.38],["。",0.31],["啊",0.13],["！",0.09],["的",0.05],["适合",0.04]]
+  },
+  "不错": {
+    ctx: ["今天","天气","真","不错"],
+    cands: [["，",0.44],["。",0.33],["！",0.12],["啊",0.06],["呢",0.05]]
+  },
+  "热": {
+    ctx: ["今天","天气","真","热"],
+    cands: [["，",0.41],["。",0.25],["啊",0.16],["得",0.11],["！",0.07]]
+  },
+  "冷": {
+    ctx: ["今天","天气","真","冷"],
+    cands: [["，",0.40],["。",0.28],["啊",0.15],["得",0.10],["！",0.07]]
+  },
+  "糟": {
+    ctx: ["今天","天气","真","糟"],
+    cands: [["，",0.35],["。",0.22],["糕",0.31],["啊",0.07],["！",0.05]]
+  },
+  "糕": {
+    ctx: ["今天","天气","真","糟","糕"],
+    cands: [["，",0.46],["。",0.29],["！",0.12],["啊",0.08],["呢",0.05]]
+  },
+  "适合": {
+    ctx: ["今天","天气","真","适合"],
+    cands: [["出门",0.42],["散步",0.27],["去",0.18],["出去",0.09],["运动",0.04]]
+  },
+  "怪": {
+    ctx: ["今天","天气","真","怪"],
+    cands: [["，",0.38],["的",0.24],["。",0.18],["啊",0.12],["！",0.08]]
+  },
+  "出门": { ctx:["今天","天气","真","适合","出门"], cands: [["。",0.52],["走走",0.21],["，",0.18],["！",0.09]] },
+  "散步": { ctx:["今天","天气","真","适合","散步"], cands: [["。",0.55],["，",0.20],["！",0.11],["走走",0.14]] },
+  "去": { ctx:["今天","天气","真","适合","去"], cands: [["公园",0.48],["走走",0.23],["爬山",0.16],["散步",0.13]] },
+  "公园": { ctx:["今天","天气","真","适合","去","公园"], cands: [["。",0.47],["走走",0.26],["散步",0.18],["！",0.09]] },
+  "出去": { ctx:["今天","天气","真","适合","出去"], cands: [["走走",0.44],["。",0.31],["玩",0.15],["散步",0.10]] },
+  "运动": { ctx:["今天","天气","真","适合","运动"], cands: [["。",0.58],["，",0.19],["一下",0.14],["！",0.09]] },
+  "走走": { ctx:["今天","天气","真","适合","出去","走走"], cands: [["。",0.61],["，",0.19],["吧",0.12],["！",0.08]] },
+  "爬山": { ctx:["今天","天气","真","适合","去","爬山"], cands: [["。",0.56],["，",0.21],["！",0.12],["吧",0.11]] },
+  "玩": { ctx:["今天","天气","真","适合","出去","玩"], cands: [["。",0.52],["，",0.24],["一下",0.15],["！",0.09]] },
+  "一下": { ctx:["今天","天气","真","适合","运动","一下"], cands: [["。",0.63],["，",0.18],["！",0.12],["吧",0.07]] }
+};
+var ntKey = "start";
+
+function ntRender(){
+  var st = NT[ntKey] || NT.start;
+  var ctx = st.ctx;
+  $('nt-ctx').innerHTML = ctx.map(function(t){
+    return '<span class="tok">'+t+'</span>';
+  }).join('') + '<span class="tok ghost">？</span>';
+
+  $('nt-q').innerHTML = '模型这次要回答的是：<b>接在末尾的下一个 token 是什么</b>';
+
+  var cands = st.cands;
+  var mx = cands[0][1];
+  $('nt-bars').innerHTML = cands.map(function(c,i){
+    return '<div class="bar" data-c="'+c[0]+'"><span class="lab">'+c[0]+'</span>'+
+      '<span class="track"><span class="fill" style="width:'+(c[1]*100).toFixed(1)+
+      '%;background:'+(i===0?'var(--accent)':'#d8b3a5')+'"></span></span>'+
+      '<span class="val">'+fmtPct(c[1])+'</span></div>';
+  }).join('');
+  $('nt-bars').querySelectorAll('.bar').forEach(function(el){
+    el.style.cursor = 'pointer';
+    el.addEventListener('click', function(){
+      var t = el.getAttribute('data-c');
+      if (NT[t]) { ntKey = t; ntRender(); }
+      else { ntKey = "start"; ntRender(); }
+    });
+  });
+
+  var n = ctx.length;
+  $('nt-foot').innerHTML = '当前已生成 <b>'+n+'</b> 个 token（含提示）。点任意一根条，就把那个词接到末尾、' +
+    '重新算一遍——分布随之改变。这就是自回归：<b>输出变成下一次的输入</b>。';
+}
+ntRender();
+
+/* ============ 02 block zones ============ */
+/* 顺序与 SVG 里的 data-z 一一对应：0 输入 → 7 输出 */
+/* 每个部件的小图示：0 输入 → 7 输出 */
+var F5;
+var ZFIG = (function(){
+  var TOK = ["今","天","真","好"];
+  var A = '#b23a1e', B = '#1f4e79', G = '#2f6b4f';
+
+  function cell(x, y, size, fill, rx){
+    return '<rect x="'+x+'" y="'+y+'" width="'+(size||13)+'" height="'+(size||13)+'" rx="'+(rx===undefined?2:rx)+'" fill="'+fill+'"/>';
+  }
+  function rgba(hex, a){ return hex.replace('#','') === '1f4e79'
+      ? 'rgba(31,78,121,'+a+')' : (hex === '#b23a1e' ? 'rgba(178,58,30,'+a+')' : 'rgba(47,107,79,'+a+')'); }
+
+  /* 0 · 输入矩阵 S[n, d] */
+  var f0 = '<svg viewBox="0 0 340 124">';
+  f0 += '<text x="0" y="10" font-size="9" fill="#767b85">n 个 token</text>';
+  f0 += '<text x="188" y="12" font-size="9" fill="#767b85">d 维向量</text>';
+  for (var r=0;r<4;r++){
+    f0 += '<text x="32" y="'+(22+r*15+10)+'" text-anchor="end" font-size="9.5" fill="#3d434e" font-family="Songti SC,serif">'+TOK[r]+'</text>';
+    for (var c=0;c<8;c++){
+      var v = Math.abs(Math.sin((r*9+c)*1.37))*0.82 + 0.12;
+      f0 += cell(38+c*15, 22+r*15, 13, 'rgba(31,78,121,'+(0.07+v*0.55).toFixed(2)+')');
+    }
+  }
+  f0 += '<path d="M172,20 L172,80" stroke="#c8c1b0" stroke-width="1"/>';
+  f0 += '<path d="M38,90 L158,90" stroke="#c8c1b0" stroke-width="1" marker-end="url(#za)"/>';
+  f0 += '<text x="98" y="103" text-anchor="middle" font-size="8.5" fill="#9a9384">每个 token 一行</text>';
+  f0 += '<text x="190" y="46" font-size="9" fill="#767b85">一行 = 这个 token 的表示</text>';
+  f0 += '<text x="190" y="60" font-size="9" fill="#767b85">整块 = 这一层的输入</text>';
+  f0 += '<text x="38" y="119" font-size="9" fill="#b23a1e">整段上下文一次性喂进来</text>';
+  f0 += '</svg>';
+
+  /* 1 · LayerNorm：形状不变，尺度被压（同一比例尺 + 越界标记） */
+  var RAW = [2.6,-1.2,0.5,3.4,-2.8,0.9,1.6,-0.6];
+  var NORM = [1.07,-0.92,-0.03,1.49,-1.75,0.18,0.55,-0.60];
+  var BASE = 70, PPU = 14, HALF = 25;
+  function barsV(vals, x0, col){
+    var out = '';
+    for (var i=0;i<vals.length;i++){
+      var h = Math.abs(vals[i])*PPU;
+      var y = vals[i] >= 0 ? BASE-h : BASE;
+      out += '<rect x="'+(x0+i*17)+'" y="'+y.toFixed(1)+'" width="12"'
+           + ' height="'+Math.max(1.5,h).toFixed(1)+'" rx="2" fill="'+col+'"/>';
+      /* 越界：从带边到柱尖画一条虚线，明确"它还在往上走" */
+      if (h > HALF){
+        var edge = vals[i] >= 0 ? BASE-HALF : BASE+HALF;
+        var tip  = vals[i] >= 0 ? y : y + Math.max(1.5,h);
+        out += '<path d="M'+(x0+i*17+6)+','+edge+' L'+(x0+i*17+6)+','+tip+'"'
+             + ' stroke="#b23a1e" stroke-width="1" stroke-dasharray="2 2"/>';
+      }
+    }
+    return out;
+  }
+  var f1 = '<svg viewBox="0 0 340 152">';
+  f1 += '<rect x="14" y="'+(BASE-HALF)+'" width="314" height="'+(HALF*2)+'" rx="4"'
+      + ' fill="rgba(47,107,79,.06)" stroke="#c9dcd2" stroke-dasharray="3 3"/>';
+  f1 += '<rect x="10" y="14" width="15" height="9" rx="2" fill="rgba(47,107,79,.06)" stroke="#c9dcd2" stroke-dasharray="2 2"/>';
+  f1 += '<text x="30" y="22" font-size="8" fill="#7fa394">期望范围</text>';
+  f1 += '<text x="112" y="14" text-anchor="middle" font-size="9" fill="#767b85">原始数值</text>';
+  f1 += '<text x="254" y="14" text-anchor="middle" font-size="9" fill="#767b85">归一化后</text>';
+  f1 += barsV(RAW, 20, 'rgba(178,58,30,.5)');
+  f1 += '<path d="M172,'+(BASE-HALF-6)+' L172,'+(BASE+HALF+6)+'" stroke="#ded9cc" stroke-width="1"/>';
+  f1 += barsV(NORM, 184, 'rgba(47,107,79,.55)');
+  f1 += '<line x1="14" y1="'+BASE+'" x2="328" y2="'+BASE+'" stroke="#e4dfd2" stroke-width="1"/>';
+  f1 += '<text x="20" y="122" font-size="8.5" fill="#a2604a">虚线 = 冲出范围的部分</text>';
+  f1 += '<text x="184" y="122" font-size="8.5" fill="#4d8a6b">全部落在带内</text>';
+  f1 += '<text x="14" y="144" font-size="9" fill="#3d434e">形状（谁长谁短）没变 </text>';
+  f1 += '<text x="132" y="144" font-size="9" fill="#b23a1e">→ 方向被保留，幅度被压回</text>';
+  f1 += '</svg>';
+
+  /* 2 · Self-Attention：因果矩阵 */
+  var T5 = ["我","在","公园","看见","它"];
+  var f2 = '<svg viewBox="0 0 340 132">';
+  for (var c=0;c<5;c++){
+    f2 += '<text x="'+(44+c*17+6)+'" y="12" text-anchor="middle" font-size="8" fill="#9a9384" font-family="Songti SC,serif">'+T5[c]+'</text>';
+  }
+  for (var r=0;r<5;r++){
+    f2 += '<text x="40" y="'+(20+r*17+10)+'" text-anchor="end" font-size="8" fill="#9a9384" font-family="Songti SC,serif">'+T5[r]+'</text>';
+    for (var c=0;c<5;c++){
+      if (c <= r){
+        var v2 = 0.25 + Math.abs(Math.cos((r*5+c)*0.9))*0.7;
+        f2 += cell(44+c*17, 20+r*17, 15, 'rgba(178,58,30,'+(0.14+v2*0.6).toFixed(2)+')');
+      } else {
+        f2 += cell(44+c*17, 20+r*17, 15, '#f1eee5');
+      }
+    }
+  }
+  f2 += '<rect x="42" y="'+(20+3*17-1)+'" width="87" height="17" rx="3" fill="none" stroke="#14161b" stroke-width="1.5"/>';
+  f2 += '<text x="186" y="34" font-size="9" fill="#767b85">行 = 谁在看</text>';
+  f2 += '<text x="186" y="48" font-size="9" fill="#767b85">列 = 被看</text>';
+  f2 += '<text x="186" y="70" font-size="9" fill="#b23a1e">灰色 = 被掩码挡住</text>';
+  f2 += '<text x="186" y="86" font-size="9" fill="#3d434e">每一行只看左边</text>';
+  f2 += '<text x="186" y="100" font-size="9" fill="#3d434e">所以「看见」看不到「它」</text>';
+  f2 += '<text x="44" y="128" font-size="8.5" fill="#9a9384">唯一一个 token 之间互相交流的地方</text>';
+  f2 += '</svg>';
+
+  /* 3 / 6 · 残差相加与累积 */
+  function smallRow(y, n, fill, x0){
+    var o = '';
+    for (var i=0;i<n;i++) o += cell((x0||0)+i*11, y, 9, fill, 1.5);
+    return o;
+  }
+  var f3 = '<svg viewBox="0 0 340 108">';
+  f3 += '<text x="0" y="30" font-size="9.5" fill="#3d434e">x</text>';
+  f3 += smallRow(20, 10, 'rgba(31,78,121,.45)', 18);
+  f3 += '<text x="148" y="30" font-size="13" fill="#14161b">+</text>';
+  f3 += '<text x="0" y="62" font-size="9.5" fill="#b23a1e">Δ</text>';
+  f3 += smallRow(52, 10, 'rgba(178,58,30,.45)', 18);
+  f3 += '<text x="148" y="62" font-size="13" fill="#14161b">=</text>';
+  f3 += '<text x="0" y="94" font-size="9.5" fill="#14161b">x′</text>';
+  f3 += smallRow(84, 10, 'rgba(141,108,80,.5)', 18);
+  f3 += '<text x="176" y="46" font-size="9.5" fill="#767b85">不覆盖，只相加</text>';
+  f3 += '<text x="176" y="60" font-size="9.5" fill="#3d434e">原来的 x 仍然在里面</text>';
+  f3 += '<text x="176" y="86" font-size="9.5" fill="#b23a1e">这条加号就是梯度高速路</text>';
+  f3 += '</svg>';
+
+  /* 4 · LN 第二次：越深越大，必须再压一次 */
+  var DEPTH = [
+    ['第 10 层', [0.6,0.9,0.5,0.8]],
+    ['第 40 层', [1.5,2.0,1.2,1.7]],
+    ['第 61 层', [2.7,3.3,2.3,3.0]]
+  ];
+  var B4 = 108, PPU4 = 9, HALF4 = 15;
+  var f4 = '<svg viewBox="0 0 340 150">';
+  f4 += '<rect x="12" y="'+(B4-HALF4)+'" width="182" height="'+(HALF4*2)+'" rx="4"'
+      + ' fill="rgba(47,107,79,.06)" stroke="#c9dcd2" stroke-dasharray="3 3"/>';
+  f4 += '<text x="16" y="'+(B4-HALF4-6)+'" font-size="8" fill="#7fa394">期望范围</text>';
+  f4 += '<line x1="12" y1="'+B4+'" x2="330" y2="'+B4+'" stroke="#e4dfd2" stroke-width="1"/>';
+  for (var d=0;d<3;d++){
+    var x0 = 20 + d*58;
+    for (var i=0;i<4;i++){
+      var h = DEPTH[d][1][i]*PPU4;
+      f4 += '<rect x="'+(x0+i*13)+'" y="'+(B4-h).toFixed(1)+'" width="9" height="'+h.toFixed(1)+'"'
+          + ' rx="2" fill="'+(d===2 ? 'rgba(178,58,30,.55)' : 'rgba(178,58,30,.3)')+'"/>';
+      if (h > HALF4){
+        f4 += '<path d="M'+(x0+i*13+4.5)+','+(B4-HALF4)+' L'+(x0+i*13+4.5)+','+(B4-h).toFixed(1)+'"'
+            + ' stroke="#b23a1e" stroke-width="1" stroke-dasharray="2 2"/>';
+      }
+    }
+    f4 += '<text x="'+(x0+26)+'" y="'+(B4+17)+'" text-anchor="middle" font-size="8.5" fill="#767b85">'+DEPTH[d][0]+'</text>';
+  }
+  f4 += '<text x="12" y="146" font-size="8.5" fill="#a2604a">同样一批数值，越往下层累加得越大，最后冲出范围</text>';
+  f4 += '<text x="206" y="40" font-size="9" fill="#3d434e">残差流是加出来的</text>';
+  f4 += '<text x="206" y="56" font-size="8.5" fill="#767b85">每层往上添一笔</text>';
+  f4 += '<text x="206" y="71" font-size="8.5" fill="#767b85">量级逐层变大</text>';
+  f4 += '<text x="206" y="94" font-size="8.5" fill="#b23a1e">所以每个子层入口</text>';
+  f4 += '<text x="206" y="108" font-size="8.5" fill="#b23a1e">都要先清一次</text>';
+  f4 += '</svg>';
+
+  /* 5 · FFN = 两层 MLP，神经元个数就是 d 和 4d */
+  (function(){
+    var D = 3, H = 12;               /* 示意：d=3，隐层 4d=12 */
+    var CX = 120;                    /* 垂直中心 */
+    var X0 = 62, X1 = 186, X2 = 310; /* 三层的横坐标 */
+    var inY = [], hY = [];
+    for (var i=0;i<D;i++) inY.push(CX + (i - (D-1)/2) * 46);
+    for (var i=0;i<H;i++) hY.push(CX + (i - (H-1)/2) * 10);
+
+    var g = '<svg viewBox="0 0 360 252">';
+    g += '<text x="180" y="14" text-anchor="middle" font-size="9.5" fill="#767b85">一个 token 的 FFN = 两层 MLP（层间全连接）</text>';
+
+    /* 连线 */
+    g += '<g stroke="#c8c1b0" stroke-width="0.6" opacity="0.35">';
+    for (var i=0;i<D;i++) for (var j=0;j<H;j++)
+      g += '<line x1="'+X0+'" y1="'+inY[i]+'" x2="'+X1+'" y2="'+hY[j].toFixed(1)+'"/>';
+    for (var j=0;j<H;j++) for (var k=0;k<D;k++)
+      g += '<line x1="'+X1+'" y1="'+hY[j].toFixed(1)+'" x2="'+X2+'" y2="'+inY[k]+'"/>';
+    g += '</g>';
+
+    /* 节点 */
+    for (var i=0;i<D;i++)
+      g += '<circle cx="'+X0+'" cy="'+inY[i]+'" r="7" fill="#e4edf4" stroke="#1f4e79" stroke-width="1.2"/>';
+    for (var j=0;j<H;j++)
+      g += '<circle cx="'+X1+'" cy="'+hY[j].toFixed(1)+'" r="4.2" fill="#e2efe7" stroke="#2f6b4f" stroke-width="1"/>';
+    for (var k=0;k<D;k++)
+      g += '<circle cx="'+X2+'" cy="'+inY[k]+'" r="7" fill="#e2efe7" stroke="#2f6b4f" stroke-width="1.2"/>';
+
+    /* 层标签：神经元个数就是维度 */
+    g += '<text x="'+X0+'" y="192" text-anchor="middle" font-size="9.5" fill="#1f4e79">输入层</text>';
+    g += '<text x="'+X2+'" y="192" text-anchor="middle" font-size="9.5" fill="#2f6b4f">输出层</text>';
+    g += '<text x="'+X1+'" y="212" text-anchor="middle" font-size="9.5" fill="#2f6b4f">隐层</text>';
+
+    /* 计数提示 */
+    g += '<text x="'+X0+'" y="'+(inY[0]-18)+'" text-anchor="middle" font-size="8.5" fill="#767b85">d 个神经元</text>';
+    g += '<text x="'+X1+'" y="'+(hY[0]-10).toFixed(1)+'" text-anchor="middle" font-size="8.5" fill="#767b85">4d 个神经元</text>';
+    g += '<text x="'+X2+'" y="'+(inY[0]-18)+'" text-anchor="middle" font-size="8.5" fill="#767b85">d 个神经元</text>';
+
+    /* 真实规模 */
+    g += '<line x1="24" y1="228" x2="336" y2="228" stroke="#e4dfd2" stroke-width="1"/>';
+    g += '<text x="180" y="243" text-anchor="middle" font-size="8.5" fill="#767b85">示意：d = 3 → 隐层 12 个　｜　Llama 3：d = 4096 → 隐层 16384 个</text>';
+
+    g += '</svg>';
+    F5 = g;
+  })();
+  var f5 = F5;
+
+  /* 6 · 一个 block 内的两次相加 */
+  var SEG = [
+    { c:'31,78,121',  n:'输入 x' },
+    { c:'178,58,30',  n:'注意力 +' },
+    { c:'47,107,79',  n:'FFN +' }
+  ];
+  var f6 = '<svg viewBox="0 0 340 132">';
+  var stage = [
+    ['进入 block', [0]],
+    ['加注意力后', [0,1]],
+    ['加 FFN 后',  [0,1,2]]
+  ];
+  for (var sIdx=0;sIdx<3;sIdx++){
+    var yy = 16 + sIdx*30;
+    f6 += '<text x="0" y="'+(yy+13)+'" font-size="8.5" fill="#767b85">'+stage[sIdx][0]+'</text>';
+    var xx = 72;
+    for (var k=0;k<stage[sIdx][1].length;k++){
+      var seg = SEG[stage[sIdx][1][k]];
+      var w = 52 - k*6;
+      f6 += '<rect x="'+xx+'" y="'+yy+'" width="'+w+'" height="17" rx="3" fill="rgba('+seg.c+',.42)"/>';
+      xx += w + 2;
+    }
+  }
+  f6 += '<text x="0" y="112" font-size="8.5" fill="#9a9384">一个 block 内就有两次相加；每个 block 都这样，N 层下来越叠越厚</text>';
+  f6 += '<g font-size="8.5">';
+  f6 += '<rect x="72" y="119" width="9" height="9" rx="2" fill="rgba(31,78,121,.42)"/><text x="85" y="127" fill="#767b85">输入</text>';
+  f6 += '<rect x="128" y="119" width="9" height="9" rx="2" fill="rgba(178,58,30,.42)"/><text x="141" y="127" fill="#767b85">注意力增量</text>';
+  f6 += '<rect x="204" y="119" width="9" height="9" rx="2" fill="rgba(47,107,79,.42)"/><text x="217" y="127" fill="#767b85">FFN 增量</text>';
+  f6 += '</g>';
+  f6 += '</svg>';
+
+  /* 7 · 叠 N 层 */
+  var f7 = '<svg viewBox="0 0 340 116">';
+  for (var i=0;i<3;i++){
+    var yy = 76 - i*26;
+    f7 += '<rect x="96" y="'+yy+'" width="104" height="20" rx="4" fill="rgba(178,58,30,'+(0.1+i*0.14).toFixed(2)+')" stroke="#e6c8bd"/>';
+    f7 += '<text x="148" y="'+(yy+14)+'" text-anchor="middle" font-size="8.5" fill="#a2604a">同一个 block</text>';
+  }
+  f7 += '<text x="148" y="38" text-anchor="middle" font-size="11" fill="#c8c1b0">⋮</text>';
+  f7 += '<path d="M214,96 L214,20" stroke="#c8c1b0" stroke-width="1.4" fill="none" marker-end="url(#za)"/>';
+  f7 += '<text x="224" y="56" font-size="9.5" fill="#3d434e">结构一模一样</text>';
+  f7 += '<text x="224" y="70" font-size="9.5" fill="#b23a1e">重复 N 次</text>';
+  f7 += '<text x="224" y="88" font-size="9" fill="#767b85">抽象层次一层层加深</text>';
+  f7 += '<text x="6" y="112" font-size="8.5" fill="#9a9384">12 层（GPT-1）到 61 层（DeepSeek-V3）</text>';
+  f7 += '</svg>';
+
+  return [f0,f1,f2,f3,f4,f5,f6,f7];
+})();
+
+var ZONES = [
+  ["输入 x", "RESIDUAL STREAM",
+   "这一层的输入，也就是残差流当前的样子。它是一串长度为 d<sub>model</sub> 的向量，每个 token 一个。整个模型所有层共享同一条残差流。"],
+  ["LayerNorm", "NORMALIZE",
+   "把每个 token 的向量归一化到稳定的尺度再送进子层。它<b>不改变方向</b>，只调数值范围——让训练不会因为数值爆炸而发散。"],
+  ["Self-Attention", "TOKEN ↔ TOKEN",
+   "唯一一个「token 之间会互相看见」的地方。每个 token 发出查询、给出键值，算出权重后把别人的信息混进来。<b>因果掩码保证只能看左边</b>。"],
+  ["残差相加 +", "RESIDUAL ADD",
+   "注意力算出的「增量」被<b>加</b>回残差流，而不是替换它。原文始终在，这就是梯度高速公路。"],
+  ["LayerNorm（第二次）", "NORMALIZE AGAIN",
+   "FFN 之前再做一次归一化。Pre-LN 结构里，每个子层入口都有自己的归一化。"],
+  ["Feed-Forward (FFN)", "TOKEN-WISE",
+   "FFN 就是一个<b>两层 MLP</b>（全连接网络）：d → 4d → d。d 是向量长度，中间层撑到 4 倍宽、长出非线性，再压回 d 才能加回残差。<b>每个 token 各跑一遍同一套权重，彼此不交流</b>——所以它只能加工单个 token，不负责在 token 之间传话。"],
+  ["残差相加 +（第二次）", "RESIDUAL ADD",
+   "FFN 的输出也加回同一根主干。走完一个 block，残差流已经累积了<b>三部分</b>：进来时的 x、注意力写的增量、FFN 写的增量。注意这三次都发生在<b>同一层之内</b>，不是三层。"],
+  ["输出 → 下一层", "STACKED ×N",
+   "整个 block 的输出成为下一层的输入。重复 N 次（12 到 61 层），同一套结构，不同的抽象层次。"]
+];
+
+var zCur = 0;
+
+function renderZone(i){
+  var z = ZONES[i];
+  if (!z) return;
+  zCur = i;
+
+  document.querySelectorAll('#blockmap .zone').forEach(function(g){
+    g.classList.toggle('on', parseInt(g.getAttribute('data-z'),10) === i);
+  });
+
+  $('zone-note').innerHTML =
+    '<div class="zt">' + z[0] + '<span class="zidx">' + (i+1) + ' / 8</span></div>' +
+    '<div class="zm">' + z[1] + '</div>' +
+    '<div class="zfig">' + (ZFIG[i] || '') + '</div>' +
+    '<p>' + z[2] + '</p>';
+
+  $('z-cnt').textContent = (i+1) + ' / 8';
+}
+
+document.querySelectorAll('#blockmap .zone').forEach(function(g){
+  g.addEventListener('click', function(){
+    renderZone(parseInt(g.getAttribute('data-z'),10));
+  });
+});
+
+$('z-prev').addEventListener('click', function(){ renderZone((zCur + 7) % 8); });
+$('z-next').addEventListener('click', function(){ renderZone((zCur + 1) % 8); });
+
+renderZone(0);
+
+/* ============ 04 param budget ============ */
+var VOCAB = 128256;
+function pmRender(){
+  var d = parseInt($('pm-d').value,10);
+  var n = parseInt($('pm-n').value,10);
+  var r = parseFloat($('pm-r').value);
+  $('pm-dout').textContent = d;
+  $('pm-nout').textContent = n;
+  $('pm-rout').textContent = '×' + r;
+
+  var attnPer = 4*d*d;
+  var ffnPer = 2*r*d*d;
+  var attn = n*attnPer;
+  var ffn = n*ffnPer;
+  var emb = 2*VOCAB*d;
+  var total = attn + ffn + emb;
+
+  function human(x){
+    if (x >= 1e9) return (x/1e9).toFixed(2) + '<small>B</small>';
+    return (x/1e6).toFixed(0) + '<small>M</small>';
+  }
+  var rows = [
+    {label:'FFN', v:ffn, color:'var(--green)'},
+    {label:'注意力', v:attn, color:'var(--accent)'},
+    {label:'词嵌入', v:emb, color:'var(--blue)'}
+  ];
+  $('pm-bars').innerHTML = rows.map(function(x){
+    return '<div class="bar"><span class="lab">'+x.label+'</span>'+
+      '<span class="track"><span class="fill" style="width:'+(x.v/total*100).toFixed(1)+
+      '%;background:'+x.color+'"></span></span>'+
+      '<span class="val">'+fmtPct(x.v/total,0)+'</span></div>';
+  }).join('');
+
+  $('pm-total').innerHTML = human(total);
+  $('pm-ffnpct').textContent = fmtPct(ffn/total,0);
+  $('pm-attnpct').textContent = fmtPct(attn/total,0);
+}
+['pm-d','pm-n','pm-r'].forEach(function(id){
+  $(id).addEventListener('input', pmRender);
+});
+pmRender();
+
+/* ============ 05 causal mask ============ */
+var NM = 8, mkMode = 'causal';
+function mkRender(){
+  var causal = mkMode === 'causal';
+  var html = '';
+  for (var i=0;i<NM;i++){
+    for (var j=0;j<NM;j++){
+      var on = causal ? (j <= i) : true;
+      html += '<i class="'+(on?'on':'')+(i===j?' diag':'')+'"></i>';
+    }
+  }
+  var g = $('mk-grid');
+  g.style.gridTemplateColumns = 'repeat('+NM+', 18px)';
+  g.innerHTML = html;
+
+  if (causal){
+    $('mk-note').innerHTML = '<div class="zt">第 i 行只能看 1..i 列</div>' +
+      '<div class="zm">CAUSAL · 下三角</div>' +
+      '每个位置都只能看到自己和左边，所以第 i 个位置的输出<b>天然就是「预测第 i+1 个词」的向量</b>。' +
+      '一次前向同时产出 n 个预测——训练效率的来源。';
+  } else {
+    $('mk-note').innerHTML = '<div class="zt">每个位置能看到全部</div>' +
+      '<div class="zm">BIDIRECTIONAL · 无掩码</div>' +
+      '这就是 BERT 的做法。理解能力强（能看到右边），但<b>没法直接续写</b>——' +
+      '因为训练时它已经见过答案了，生成时没有「答案」可看。';
+  }
+}
+document.querySelectorAll('[data-mk]').forEach(function(b){
+  b.addEventListener('click', function(){
+    document.querySelectorAll('[data-mk]').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    mkMode = b.getAttribute('data-mk');
+    mkRender();
+  });
+});
+mkRender();
+
+/* ============ 06 tokenizer (approximate) ============ */
+var CN_WORDS = ["今天","天气","模型","架构","依赖","距离","容易","建模","注意","机制","位置","编码","生成",
+  "训练","推理","参数","规模","效率","上下文","窗口","一个","这个","我们","可以","已经","变得","非常",
+  "问题","方法","结果","输入","输出","序列","向量","表示","语言","文本","任务","数据","算力","层数",
+  "让","变","得","和","的","了","是","在","有","就","都","也","很","不"];
+function tokenize(text){
+  var out = [];
+  var i = 0;
+  while (i < text.length){
+    var ch = text[i];
+    // latin word
+    if (/[A-Za-z]/.test(ch)){
+      var j = i;
+      while (j < text.length && /[A-Za-z]/.test(text[j])) j++;
+      out.push(text.slice(i,j));
+      i = j;
+      continue;
+    }
+    if (/[0-9]/.test(ch)){
+      var k = i;
+      while (k < text.length && /[0-9.]/.test(text[k])) k++;
+      out.push(text.slice(i,k));
+      i = k;
+      continue;
+    }
+    if (/\s/.test(ch)){ i++; continue; }
+    // punctuation
+    if (/[，。！？、；：""''（）《》…—\.,!?;:()\[\]]/.test(ch)){
+      out.push(ch); i++; continue;
+    }
+    // chinese: try 2-char dict word
+    var two = text.substr(i,2);
+    if (CN_WORDS.indexOf(two) >= 0){ out.push(two); i += 2; continue; }
+    out.push(ch); i++;
+  }
+  return out;
+}
+function tkRender(){
+  var txt = $('tk-input').value || '';
+  var toks = tokenize(txt);
+  $('tk-out').innerHTML = toks.map(function(t){
+    return '<span class="tok" style="font-size:14px;padding:4px 9px">'+t+'</span>';
+  }).join('');
+  $('tk-chars').textContent = txt.replace(/\s/g,'').length;
+  $('tk-count').textContent = toks.length;
+  $('tk-ratio').textContent = toks.length ? (txt.replace(/\s/g,'').length/toks.length).toFixed(2) + ' 字' : '—';
+}
+$('tk-input').addEventListener('input', tkRender);
+tkRender();
+})();
+</script>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+
+/* ============ 08 sampler ============ */
+var sampKept = [];
+var SAMP = [
+  ["好", 3.1], ["不错", 2.4], ["热", 1.9], ["冷", 1.2], ["糟", 0.8],
+  ["适合", 0.6], ["怪", 0.2], ["棒", -0.3], ["妙", -0.9], ["妙不可言", -1.6]
+];
+function sampRender(){
+  var T = parseFloat($('sp-t').value);
+  var K = parseInt($('sp-k').value, 10);
+  var P = parseFloat($('sp-p').value);
+  $('sp-tout').textContent = T.toFixed(2);
+  $('sp-kout').textContent = K === 0 ? '关' : String(K);
+  $('sp-pout').textContent = P.toFixed(2);
+
+  // temperature
+  var logits = SAMP.map(function(s){ return s[1] / T; });
+  var m = Math.max.apply(null, logits);
+  var e = logits.map(function(x){ return Math.exp(x - m); });
+  var sum = e.reduce(function(a,b){ return a+b; }, 0);
+  var probs = e.map(function(x){ return x/sum; });
+
+  // order by prob desc
+  var idx = probs.map(function(p,i){ return i; })
+    .sort(function(a,b){ return probs[b] - probs[a]; });
+
+  var keep = idx.map(function(){ return true; });
+  // top-k
+  if (K > 0){
+    idx.forEach(function(i, rank){ if (rank >= K) keep[i] = false; });
+  }
+  // top-p (nucleus) on remaining
+  var cum = 0;
+  idx.forEach(function(i){
+    if (!keep[i]) return;
+    if (cum >= P) { keep[i] = false; return; }
+    cum += probs[i];
+  });
+
+  var kept = idx.filter(function(i){ return keep[i]; });
+  var keptSum = kept.reduce(function(a,i){ return a + probs[i]; }, 0) || 1;
+
+  $('sp-rows').innerHTML = idx.map(function(i){
+    var p = probs[i]/keptSum;
+    var on = keep[i];
+    return '<div class="samp-row'+(on?'':' cut')+'" data-i="'+i+'">'+
+      '<span class="tk">'+SAMP[i][0]+'</span>'+
+      '<span class="tr"><span class="fl" style="width:'+(on? (p*100).toFixed(1) : (probs[i]*100).toFixed(1))+'%"></span></span>'+
+      '<span class="pc">'+(on? (p*100).toFixed(1)+'%' : (probs[i]*100).toFixed(1)+'%')+'</span>'+
+      '<span class="mark">'+(on?'✓':'✕')+'</span></div>';
+  }).join('');
+
+  sampKept = kept.map(function(i){ return {i:i, p: probs[i]/keptSum}; });
+  $('sp-result').textContent = '保留 ' + kept.length + ' 个候选';
+}
+['sp-t','sp-k','sp-p'].forEach(function(id){
+  $(id).addEventListener('input', sampRender);
+});
+
+$('sp-draw').addEventListener('click', function(){
+  var kept = sampKept;
+  if (!kept.length) return;
+  var r = Math.random(), acc = 0, pick = kept[kept.length-1];
+  for (var n=0;n<kept.length;n++){
+    acc += kept[n].p;
+    if (r <= acc) { pick = kept[n]; break; }
+  }
+  document.querySelectorAll('#sp-rows .samp-row').forEach(function(el){
+    el.classList.toggle('picked', el.getAttribute('data-i') === String(pick.i));
+  });
+  $('sp-result').innerHTML = '抽到：<b style="color:var(--green)">'+SAMP[pick.i][0]+'</b>';
+});
+sampRender();
+
+/* ============ 09 training samples ============ */
+var TR = ["今天","天气","真","好","，","适合","出门"];
+var TR_ROW = 2;   // default hover row
+function trRender(){
+  $('tr-tok').innerHTML = TR.map(function(t,i){
+    return '<span class="tok'+(i===TR_ROW?' sel':'')+'" data-i="'+i+'">'+t+'</span>';
+  }).join('');
+
+  var i = TR_ROW;
+  var input = TR.slice(0, i+1).join(' ');
+  var target = TR[i+1] || '（结束）';
+  var left = TR.slice(0, i+1).map(function(t,k){
+    return '<span style="font-family:var(--serif);color:var(--ink)">'+t+'</span>';
+  }).join(' ');
+
+  var seen = TR.slice(0, i+1).length;
+  var hidden = TR.length - seen - 1;
+
+  $('tr-note').innerHTML =
+    '<div class="zt">样本 #'+(i+1)+'</div>' +
+    '<div class="zm">TEACHER FORCING</div>' +
+    '<div style="margin-bottom:8px"><b>输入：</b>'+left+'<span style="color:var(--line-2)"> ▏</span></div>' +
+    '<div style="margin-bottom:8px"><b>要预测的下一个词：</b>' +
+      '<span style="color:var(--accent);font-weight:600;font-family:var(--serif);font-size:15px">'+target+'</span></div>' +
+    '<div style="font-size:12px;color:var(--muted)">这个位置能看到左边 '+(seen)+' 个 token，' +
+      '右边 '+Math.max(0,hidden)+' 个被掩码挡住——所以它不可能「偷看答案」。</div>';
+
+  document.querySelectorAll('#tr-tok .tok').forEach(function(el){
+    el.addEventListener('mouseenter', function(){
+      TR_ROW = parseInt(el.getAttribute('data-i'),10);
+      trRender();
+    });
+  });
+}
+trRender();
+
+
+/* ============ 07 position: same bag, different order ============ */
+/* 两句都是「X 追 Y · 它」，查询词固定为末位的「它」，因此因果掩码下看到的词袋相同 */
+var POS_A = ["猫","追","狗","它"];
+var POS_B = ["狗","追","猫","它"];
+var posMode = 'nope';
+
+/* 权重按「词」存：NoPE 下两句完全相同；RoPE 下距离决定权重 */
+var W_NOPE   = { "猫":0.30, "追":0.22, "狗":0.48 };
+var W_ROPE_A = { "猫":0.32, "追":0.23, "狗":0.45 };   /* 猫追狗：狗离「它」最近 */
+var W_ROPE_B = { "猫":0.45, "追":0.23, "狗":0.32 };   /* 狗追猫：猫离「它」最近 */
+
+function posBars(el, map){
+  var keys = ["猫","追","狗"];
+  el.innerHTML = keys.map(function(t){
+    var v = map[t];
+    return '<div class="bar"><span class="lab">'+t+'</span>'+
+      '<span class="track"><span class="fill" style="width:'+(v*100).toFixed(1)+
+      '%;background:var(--accent)"></span></span>'+
+      '<span class="val">'+(v*100).toFixed(0)+'%</span></div>';
+  }).join('');
+}
+
+function renderPosDemo(){
+  function row(el, words){
+    el.innerHTML = words.map(function(t){
+      return '<span class="tok'+(t==='它'?' sel':'')+'" style="font-size:15px;padding:4px 10px">'+t+'</span>';
+    }).join('');
+  }
+  row($('pos-a'), POS_A);
+  row($('pos-b'), POS_B);
+
+  var mapA = posMode === 'nope' ? W_NOPE : W_ROPE_A;
+  var mapB = posMode === 'nope' ? W_NOPE : W_ROPE_B;
+  posBars($('pos-bars-a'), mapA);
+  posBars($('pos-bars-b'), mapB);
+
+  var same = posMode === 'nope';
+  var v = $('pos-verdict');
+  v.className = 'posverdict ' + (same ? 'same' : 'diff');
+  v.innerHTML = same
+    ? '<b>两列完全一样。</b>「它」的查询向量只由内容决定，看到的键也是同一批词——点积算出来自然一样。' +
+      '所以模型<b>分不清</b>是「猫追狗」还是「狗追猫」，它看到的是一袋词，不是一句话。'
+    : '<b>两列反过来了。</b>「猫」和「狗」的权重互换：谁离「它」更近，谁的键旋转角更接近查询，点积就更大。' +
+      '这就是位置信息真正起作用的地方——它让同样的词袋产生不同的结果。';
+}
+document.querySelectorAll('[data-pmode]').forEach(function(b){
+  b.addEventListener('click', function(){
+    document.querySelectorAll('[data-pmode]').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    posMode = b.getAttribute('data-pmode');
+    renderPosDemo();
+  });
+});
+renderPosDemo();
+
+/* ============ 07 position: four schemes ============ */
+var POS_SCHEMES = {
+  abs: {
+    title: '绝对位置：把位置向量加进输入',
+    note: '每个位置有一个固定的 d 维向量（正弦/余弦，或学习得到），<b>直接加到 token 的 embedding 上</b>。' +
+          '模型看到的是「内容 + 位置」的混合体。问题：位置是硬编码的，训练时没见过 4K 以上的位置就没有对应向量。',
+    svg: function(){
+      var g = '<svg viewBox="0 0 460 150">';
+      g += '<text x="0" y="12" font-size="9" fill="#767b85">token 向量</text>';
+      g += '<text x="150" y="12" font-size="9" fill="#767b85">位置向量</text>';
+      g += '<text x="300" y="12" font-size="9" fill="#767b85">相加后进模型</text>';
+      for (var i=0;i<5;i++){
+        var y = 24 + i*22;
+        g += '<rect x="0" y="'+y+'" width="120" height="16" rx="3" fill="rgba(31,78,121,.22)"/>';
+        g += '<text x="130" y="'+(y+12)+'" font-size="13" fill="#c8c1b0">+</text>';
+        g += '<rect x="150" y="'+y+'" width="120" height="16" rx="3" fill="rgba(178,58,30,'+(0.16+i*0.1).toFixed(2)+')"/>';
+        g += '<text x="280" y="'+(y+12)+'" font-size="13" fill="#c8c1b0">=</text>';
+        g += '<rect x="300" y="'+y+'" width="120" height="16" rx="3" fill="rgba(140,110,160,.25)"/>';
+        g += '<text x="428" y="'+(y+12)+'" font-size="8" fill="#9a9384">pos '+i+'</text>';
+      }
+      g += '</svg>';
+      return g;
+    }
+  },
+  rel: {
+    title: '相对位置：只看距离，不看绝对坐标',
+    note: '在注意力分数上加一个<b>随距离变化的偏置</b>（T5 用分桶，ALiBi 直接线性惩罚）。' +
+          '这样模型学的是「相隔多远」而不是「在第几位」。问题：偏置表有最大距离，超出范围就得截断或插值。',
+    svg: function(){
+      var g = '<svg viewBox="0 0 460 150">';
+      g += '<text x="0" y="12" font-size="9" fill="#767b85">注意力分数矩阵，颜色 = 距离偏置</text>';
+      for (var r=0;r<6;r++){
+        for (var c=0;c<6;c++){
+          var d = Math.abs(r-c);
+          var a = d === 0 ? 0.75 : Math.max(0.06, 0.7 - d*0.12);
+          g += '<rect x="'+(10+c*24)+'" y="'+(20+r*20)+'" width="22" height="18" rx="2" fill="rgba(178,58,30,'+a.toFixed(2)+')"/>';
+        }
+      }
+      g += '<text x="170" y="22" font-size="8.5" fill="#9a9384">越靠近对角线（距离近）→ 越红</text>';
+      g += '<text x="170" y="70" font-size="9" fill="#3d434e">同一个距离，不管在哪一行</text>';
+      g += '<text x="170" y="86" font-size="9" fill="#3d434e">偏置都一样</text>';
+      g += '<text x="170" y="112" font-size="8.5" fill="#b23a1e">但没有「位置」这个概念了，</text>';
+      g += '<text x="170" y="126" font-size="8.5" fill="#b23a1e">只有距离</text>';
+      g += '</svg>';
+      return g;
+    }
+  },
+  rope: {
+    title: 'RoPE：把位置变成旋转，只作用在 q 和 k 上',
+    note: '把 q、k 按位置旋转一个角度。<b>旋转不改变长度，只改变方向</b>；两个向量的内积只取决于夹角差，' +
+          '也就是位置差。位置信息因此写进了 <i>内积</i>，而不是向量本身。',
+    svg: function(){
+      var g = '<svg viewBox="0 0 470 168">';
+      var cx = 118, cy = 86, R = 60;
+      g += '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="#ded9cc" stroke-width="1"/>';
+      g += '<line x1="'+(cx-R-12)+'" y1="'+cy+'" x2="'+(cx+R+12)+'" y2="'+cy+'" stroke="#e4dfd2" stroke-width="1"/>';
+      g += '<line x1="'+cx+'" y1="'+(cy-R-12)+'" x2="'+cx+'" y2="'+(cy+R+12)+'" stroke="#e4dfd2" stroke-width="1"/>';
+
+      function vec(deg, col, label, ld){
+        var rad = deg * Math.PI / 180;
+        var x = cx + R*Math.cos(rad), y = cy - R*Math.sin(rad);
+        var out = '<line x1="'+cx+'" y1="'+cy+'" x2="'+x.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+col+'" stroke-width="2.4"/>';
+        out += '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="3.2" fill="'+col+'"/>';
+        out += '<text x="'+(cx + (R+ld)*Math.cos(rad)).toFixed(1)+'" y="'+(cy - (R+ld)*Math.sin(rad)+3.5).toFixed(1)+
+               '" font-size="9" fill="'+col+'">'+label+'</text>';
+        return out;
+      }
+      g += vec(20, '#1f4e79', 'q @ 位置 5', 20);
+      g += vec(58, '#b23a1e', 'q @ 位置 8', 20);
+
+      /* 夹角弧 */
+      var r0 = 34;
+      var p1 = [cx + r0*Math.cos(20*Math.PI/180), cy - r0*Math.sin(20*Math.PI/180)];
+      var p2 = [cx + r0*Math.cos(58*Math.PI/180), cy - r0*Math.sin(58*Math.PI/180)];
+      g += '<path d="M '+p1[0].toFixed(1)+' '+p1[1].toFixed(1)+' A '+r0+' '+r0+' 0 0 0 '+p2[0].toFixed(1)+' '+p2[1].toFixed(1)+
+           '" fill="none" stroke="#8a8070" stroke-width="1.4"/>';
+      g += '<text x="'+(cx+r0+8)+'" y="'+(cy-22)+'" font-size="9" fill="#8a8070">Δθ</text>';
+
+      g += '<text x="256" y="30" font-size="9.5" fill="#3d434e">旋转不改变向量长度</text>';
+      g += '<text x="256" y="46" font-size="9.5" fill="#3d434e">只改变方向</text>';
+      g += '<text x="256" y="74" font-size="9.5" fill="#b23a1e">两者的夹角差</text>';
+      g += '<text x="256" y="90" font-size="9.5" fill="#b23a1e">= 位置差</text>';
+      g += '<text x="256" y="118" font-size="8.5" fill="#767b85">所以「相距 3」这件事</text>';
+      g += '<text x="256" y="133" font-size="8.5" fill="#767b85">在第 5 位还是第 5000 位</text>';
+      g += '<text x="256" y="148" font-size="8.5" fill="#767b85">旋转后完全一样</text>';
+      g += '</svg>';
+      return g;
+    }
+  },
+  nope: {
+    title: 'NoPE：什么都不加',
+    note: '只靠因果掩码——「只能看左边」本身就是一个方向信号。研究发现它在外推上反而更好，' +
+          '因为没有任何硬编码的位置尺度。代价是短序列上略弱。',
+    svg: function(){
+      var g = '<svg viewBox="0 0 460 150">';
+      for (var r=0;r<7;r++){
+        for (var c=0;c<7;c++){
+          var on = c <= r;
+          g += '<rect x="'+(20+c*22)+'" y="'+(18+r*18)+'" width="20" height="16" rx="2" fill="'+
+               (on ? 'rgba(47,107,79,.45)' : '#f1eee5')+'"/>';
+        }
+      }
+      g += '<text x="190" y="34" font-size="9.5" fill="#2f6b4f">只有这个下三角结构</text>';
+      g += '<text x="190" y="52" font-size="9.5" fill="#3d434e">「你只能看到左边」</text>';
+      g += '<text x="190" y="68" font-size="9.5" fill="#3d434e">已经隐含了方向</text>';
+      g += '<text x="190" y="94" font-size="8.5" fill="#767b85">没有任何位置参数</text>';
+      g += '<text x="190" y="110" font-size="8.5" fill="#767b85">所以也没有「没见过的位置」</text>';
+      g += '<text x="190" y="132" font-size="8.5" fill="#b23a1e">外推反而更自然</text>';
+      g += '</svg>';
+      return g;
+    }
+  }
+};
+var posScheme = 'abs';
+function renderPosScheme(){
+  var sc = POS_SCHEMES[posScheme];
+  $('pos-viz').innerHTML = sc.svg();
+  $('pos-viz-note').innerHTML = '<div class="zt">'+sc.title+'</div><p style="margin:6px 0 0">'+sc.note+'</p>';
+}
+document.querySelectorAll('#pos-tabs button').forEach(function(b){
+  b.addEventListener('click', function(){
+    document.querySelectorAll('#pos-tabs button').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    posScheme = b.getAttribute('data-pw');
+    renderPosScheme();
+  });
+});
+renderPosScheme();
+
+
+/* ============ 07 RoPE: dimension-level demos ============ */
+/* ① 单个维度对在平面里转 */
+function ropeTheta(i, d, base){
+  return Math.pow(base, -2*i/d);
+}
+function renderRopePlane(){
+  var m = parseInt($('rp-m').value, 10);
+  var i = parseInt($('rp-i').value, 10);
+  $('rp-m-out').textContent = m;
+  $('rp-i-out').textContent = i;
+
+  var D = 128, BASE = 10000;
+  var theta = ropeTheta(i, D, BASE);
+  var ang = m * theta;
+  var turns = ang / (2*Math.PI);
+
+  var W = 300, H = 250;
+  var cx = 152, cy = 112, R = 76;
+  var g = '<svg viewBox="0 0 '+W+' '+H+'" width="300" style="flex:0 0 auto">';
+  g += '<line x1="'+(cx-R-16)+'" y1="'+cy+'" x2="'+(cx+R+16)+'" y2="'+cy+'" stroke="#efeadf" stroke-width="1"/>';
+  g += '<line x1="'+cx+'" y1="'+(cy-R-16)+'" x2="'+cx+'" y2="'+(cy+R+16)+'" stroke="#efeadf" stroke-width="1"/>';
+  g += '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="#ded9cc" stroke-width="1" stroke-dasharray="3 4"/>';
+
+  var x0 = 1.0, y0 = 0.45;
+  var L = Math.sqrt(x0*x0 + y0*y0);
+  var ux = x0/L, uy = y0/L;
+  var baseAng = Math.atan2(-uy, ux);
+  function P(a, r){
+    var t = baseAng - a;
+    return [cx + r*Math.cos(t), cy + r*Math.sin(t)];
+  }
+
+  /* 逐个位置画点：每前进一个位置转 θ */
+  for (var k = 0; k <= m; k++){
+    var pt = P(k*theta, R);
+    var isNow = (k === m);
+    g += '<circle cx="'+pt[0].toFixed(1)+'" cy="'+pt[1].toFixed(1)+'" r="'+(isNow?4:2)+'" fill="'+
+         (isNow ? '#b23a1e' : 'rgba(178,58,30,.32)')+'"/>';
+    if (k === 0){
+      g += '<text x="'+(pt[0]+9).toFixed(1)+'" y="'+(pt[1]-6).toFixed(1)+'" font-size="8" fill="#9a9384">m=0</text>';
+    }
+  }
+
+  /* 基准与当前向量 */
+  var p0 = P(0, R), p1 = P(ang, R);
+  g += '<line x1="'+cx+'" y1="'+cy+'" x2="'+p0[0].toFixed(1)+'" y2="'+p0[1].toFixed(1)+
+       '" stroke="#c8c1b0" stroke-width="1.6" stroke-dasharray="4 3"/>';
+  g += '<line x1="'+cx+'" y1="'+cy+'" x2="'+p1[0].toFixed(1)+'" y2="'+p1[1].toFixed(1)+
+       '" stroke="#b23a1e" stroke-width="2.4"/>';
+
+  g += '<text x="'+cx+'" y="'+(H-24)+'" text-anchor="middle" font-size="8.5" fill="#767b85">'+
+       '每个小点 = 前进 1 个位置后的状态</text>';
+  g += '<text x="'+cx+'" y="'+(H-8)+'" text-anchor="middle" font-size="9" fill="#b23a1e">'+
+       'mθ = '+ang.toFixed(2)+' rad（'+(turns).toFixed(2)+' 圈）</text>';
+  g += '</svg>';
+  $('rp-plane').outerHTML = g;
+
+  $('rp-read').innerHTML =
+    '<div class="stat" style="margin-bottom:8px"><div class="k">这一对的 θ（每步转多少弧度）</div><div class="v">'+
+      theta.toFixed(4) + '</div></div>' +
+    '<div class="stat" style="margin-bottom:8px"><div class="k">走一步转的角度</div><div class="v">'+
+      (theta*180/Math.PI).toFixed(1) + '°</div></div>' +
+    '<div class="stat"><div class="k">转一整圈需要</div><div class="v">'+
+      (2*Math.PI/theta).toFixed(1) + ' 步</div></div>';
+}
+$('rp-m').addEventListener('input', renderRopePlane);
+$('rp-i').addEventListener('input', renderRopePlane);
+renderRopePlane();
+
+/* ② 相对性验证 */
+function renderRopeScore(){
+  var m = parseInt($('rp-mm').value, 10);
+  var n = parseInt($('rp-nn').value, 10);
+  $('rp-mm-out').textContent = m;
+  $('rp-nn-out').textContent = n;
+  var d = n - m;
+
+  /* 单对维度：q=(1,0.5), k=(0.8,-0.3)，θ 取一个示意值 */
+  var q = [1.0, 0.5], k = [0.8, -0.3], theta = 0.35;
+  var alpha = d * theta;
+  var c = Math.cos(alpha), s2 = Math.sin(alpha);
+  var dot = (q[0]*k[0] + q[1]*k[1]) * c + (q[1]*k[0] - q[0]*k[1]) * s2;
+
+  /* 参照：距离 3 的另一组位置 */
+  var ref = 3 * theta;
+  var refDot = (q[0]*k[0] + q[1]*k[1]) * Math.cos(ref) + (q[1]*k[0] - q[0]*k[1]) * Math.sin(ref);
+
+  var maxV = 1.4;
+  $('rp-score').innerHTML = [
+    {l:'当前 ⟨q,k⟩', v:dot, c:'var(--accent)'},
+    {l:'距离 3 的参照', v:refDot, c:'var(--line-2)'}
+  ].map(function(r){
+    var w = Math.min(100, Math.abs(r.v)/maxV*100);
+    return '<div class="bar"><span class="lab">'+r.l+'</span>'+
+      '<span class="track"><span class="fill" style="width:'+w.toFixed(1)+'%;background:'+r.c+'"></span></span>'+
+      '<span class="val">'+r.v.toFixed(3)+'</span></div>';
+  }).join('');
+
+  var same = (d === 3);
+  $('rp-verdict').innerHTML = '<div class="zt">位置差 n−m = '+d+'</div>' +
+    '<div class="zm">' + (same ? 'SAME AS REFERENCE' : 'COMPARE WITH DISTANCE 3') + '</div>' +
+    (same
+      ? '和参照完全相等。<b>位置本身（m=5,n=8 还是 m=500,n=503）不影响分数</b>，只有差有意义。'
+      : '当前分数 ' + dot.toFixed(3) + '，距离 3 的参照是 ' + refDot.toFixed(3) +
+        '。<b>试着拖动让 n−m 等于 3</b>，无论 m 是多少，两者都会相等。');
+}
+$('rp-mm').addEventListener('input', renderRopeScore);
+$('rp-nn').addEventListener('input', renderRopeScore);
+renderRopeScore();
+
+/* ③ 频率阶梯 */
+var rpBase = 10000;
+function renderLadder(){
+  var D = 128, pairs = 64;
+  var wmin = 2*Math.PI/Math.pow(rpBase, 0);
+  var wmax = 2*Math.PI/Math.pow(rpBase, -2*(pairs-1)/D);
+  $('rp-wmin').textContent = wmin.toFixed(1);
+  $('rp-wmax').textContent = wmax >= 1e6 ? (wmax/1e6).toFixed(1)+'M' : Math.round(wmax/1000)+'K';
+  $('rp-wspan').textContent = Math.round(wmax/wmin).toLocaleString() + '×';
+
+  var W = 640, H = 228;
+  var g = '<svg viewBox="0 0 '+W+' '+H+'">';
+  var x0 = 62, x1 = W-26, y0 = 16, y1 = H-38;
+
+  /* 对数坐标 */
+  var lmin = Math.log10(wmin), lmax = Math.log10(wmax);
+  function yOf(w){ return y1 - (Math.log10(w)-lmin)/(lmax-lmin)*(y1-y0); }
+  function xOf(i){ return x0 + i/(pairs-1)*(x1-x0); }
+
+  /* 横向网格：整数量级 */
+  var decades = [];
+  for (var e = Math.ceil(lmin); e <= Math.floor(lmax); e++) decades.push(Math.pow(10, e));
+  decades.forEach(function(v){
+    var y = yOf(v);
+    g += '<line x1="'+x0+'" y1="'+y.toFixed(1)+'" x2="'+x1+'" y2="'+y.toFixed(1)+
+         '" stroke="#f0ece2" stroke-width="1"/>';
+    var lab = v >= 1e6 ? (v/1e6)+'M' : v >= 1e3 ? (v/1e3)+'K' : String(v);
+    g += '<text x="'+(x0-6)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end" font-size="7.5" fill="#9a9384">'+lab+'</text>';
+  });
+
+  /* 训练上下文参考线 */
+  [[4096,'4K'],[32768,'32K'],[131072,'131K'],[1048576,'1M']].forEach(function(p){
+    var ctx = p[0];
+    if (Math.log10(ctx) < lmin || Math.log10(ctx) > lmax) return;
+    var y = yOf(ctx);
+    g += '<line x1="'+x0+'" y1="'+y.toFixed(1)+'" x2="'+x1+'" y2="'+y.toFixed(1)+
+         '" stroke="#e0a98f" stroke-width="1.2" stroke-dasharray="4 3"/>';
+    g += '<text x="'+(x0+6)+'" y="'+(y-4).toFixed(1)+'" font-size="7.5" fill="#c08a72">'+
+         p[1]+' 上下文</text>';
+  });
+
+  /* 曲线 */
+  var pts = '';
+  for (var i = 0; i < pairs; i++){
+    var th = Math.pow(rpBase, -2*i/D);
+    var w = 2*Math.PI/th;
+    pts += (i===0?'M':'L') + xOf(i).toFixed(1) + ',' + yOf(w).toFixed(1);
+  }
+  g += '<path d="'+pts+'" fill="none" stroke="#b23a1e" stroke-width="2.2"/>';
+
+  g += '<text x="'+x0+'" y="'+(y0-4)+'" font-size="8" fill="#9a9384">波长（token 数，对数轴）</text>';
+  g += '<text x="'+((x0+x1)/2)+'" y="'+(H-10)+'" text-anchor="middle" font-size="8.5" fill="#9a9384">→ 第 0 对 ·············· 第 63 对（频率递减）</text>';
+  g += '</svg>';
+  $('rp-ladder').innerHTML = g;
+}
+document.querySelectorAll('[data-base]').forEach(function(b){
+  b.addEventListener('click', function(){
+    document.querySelectorAll('[data-base]').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    rpBase = parseInt(b.getAttribute('data-base'), 10);
+    renderLadder();
+  });
+});
+renderLadder();
+
+/* ============ 09b: cross-entropy widget ============ */
+(function(){
+  var pIn = document.getElementById('ce-p');
+  if (!pIn) return;
+  var LMIN = 34, LMAX = 292, TMAX = 100, BMAX = 6, YMAX = 4.6;
+
+  function xOf(p){ return LMIN + p * (LMAX - LMIN); }
+  function yOf(loss){ return BMAX + (1 - Math.min(loss, YMAX)/YMAX) * (TMAX - BMAX); }
+
+  var d = '';
+  for (var i = 0; i <= 100; i++){
+    var p = 0.01 + (i/100) * 0.99;
+    var y = yOf(-Math.log(p));
+    d += (i === 0 ? 'M' : 'L') + xOf(p).toFixed(1) + ',' + y.toFixed(1);
+  }
+  document.getElementById('ce-curve').setAttribute('d', d);
+
+  function draw(){
+    var p = parseInt(pIn.value, 10) / 100;
+    var loss = -Math.log(p);
+    document.getElementById('ce-pout').textContent = p.toFixed(2);
+    document.getElementById('ce-loss').textContent = loss.toFixed(2);
+    var x = xOf(p), y = yOf(loss);
+    var dot = document.getElementById('ce-dot');
+    dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+    var vl = document.getElementById('ce-vline');
+    vl.setAttribute('x1', x); vl.setAttribute('x2', x);
+    var note = document.getElementById('ce-note');
+    if (p > 0.8) note.textContent = '很确定，几乎不罚。';
+    else if (p > 0.4) note.textContent = '有点犹豫，罚一点。';
+    else if (p > 0.15) note.textContent = '明显错了，罚得重。';
+    else note.textContent = '几乎把正确答案排除，罚得非常狠。';
+  }
+  pIn.addEventListener('input', draw);
+  draw();
+})();
+
+/* ============ 10 prefill / decode ============ */
+var PD_PROMPT = ["写","一","首","关于","秋天","的","诗"];
+var PD_GEN = ["秋","风","起","，","落","叶","归"];
+var pdRunning = false, pdTimer = null;
+
+function pdReset(){
+  if (pdTimer) { clearTimeout(pdTimer); pdTimer = null; }
+  pdRunning = false;
+  var row = $('pd-row');
+  var html = '';
+  PD_PROMPT.forEach(function(t){
+    html += '<div class="pd-cell prompt">'+t+'</div>';
+  });
+  PD_GEN.forEach(function(){
+    html += '<div class="pd-cell" style="opacity:.35">?</div>';
+  });
+  row.innerHTML = html;
+  $('pd-fwd').textContent = '0';
+  $('pd-kv').textContent = '0';
+  $('pd-phase').textContent = '—';
+  $('pd-stage').textContent = '等待';
+  $('pd-run').textContent = '开始生成';
+}
+
+function pdRun(){
+  if (pdRunning) { pdReset(); return; }
+  pdReset();
+  pdRunning = true;
+  $('pd-run').textContent = '重置';
+
+  var cells = Array.prototype.slice.call($('pd-row').children);
+  var n = PD_PROMPT.length;
+
+  // stage 1: prefill, all prompt tokens at once
+  $('pd-stage').textContent = 'prefill · 一次前向';
+  $('pd-phase').textContent = '并行';
+  cells.forEach(function(c,i){ if (i < n) c.classList.add('active'); });
+  $('pd-fwd').textContent = '1';
+  $('pd-kv').textContent = String(n);
+
+  pdTimer = setTimeout(function(){
+    cells.forEach(function(c,i){
+      if (i < n) { c.classList.remove('active'); c.classList.add('done'); }
+    });
+    // stage 2: decode
+    var step = 0;
+    function nextToken(){
+      if (step >= PD_GEN.length){
+        $('pd-stage').textContent = '完成 · 共 ' + (1+PD_GEN.length) + ' 次前向';
+        $('pd-phase').textContent = '结束';
+        pdRunning = false;
+        $('pd-run').textContent = '重来';
+        return;
+      }
+      $('pd-stage').textContent = 'decode · 第 ' + (step+1) + ' 个 token';
+      $('pd-phase').textContent = '串行';
+      var cell = cells[n + step];
+      cell.classList.remove('done');
+      cell.classList.add('active');
+      cell.textContent = PD_GEN[step];
+      $('pd-fwd').textContent = String(2 + step);
+      $('pd-kv').textContent = String(n + step + 1);
+
+      pdTimer = setTimeout(function(){
+        cell.classList.remove('active');
+        cell.classList.add('new');
+        step++;
+        nextToken();
+      }, 340);
+    }
+    nextToken();
+  }, 620);
+}
+
+$('pd-run').addEventListener('click', pdRun);
+pdReset();
+
+/* ============ nav + progress + top ============ */
+var secs = Array.prototype.slice.call(document.querySelectorAll('section'));
+var navs = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+function onScroll(){
+  var y = window.scrollY + 130;
+  var cur = secs[0];
+  secs.forEach(function(s){ if (s.offsetTop <= y) cur = s; });
+  navs.forEach(function(a){
+    a.classList.toggle('active', a.getAttribute('href') === '#' + cur.id);
+  });
+  var doc = document.documentElement;
+  var pct = doc.scrollTop / (doc.scrollHeight - doc.clientHeight);
+  $('progress').style.width = (pct*100).toFixed(2) + '%';
+  $('top').classList.toggle('on', window.scrollY > 700);
+}
+window.addEventListener('scroll', onScroll, {passive:true});
+onScroll();
+$('top').addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+})();
+</script>
+</body>
+</html>

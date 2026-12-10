@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>n-gram：从数数到神经网络，再回到查表</title>
+<style>
+  :root{
+    --paper:#f7f5ef;
+    --paper-2:#eeebe1;
+    --card:#fffdf8;
+    --ink:#14161b;
+    --ink-2:#3d434e;
+    --muted:#767b85;
+    --line:#ded9cc;
+    --line-2:#c8c1b0;
+    --accent:#b23a1e;
+    --accent-soft:#f6e6de;
+    --blue:#1f4e79;
+    --blue-soft:#e4edf4;
+    --green:#2f6b4f;
+    --green-soft:#e2efe7;
+    --gold:#8a6a1f;
+    --gold-soft:#f4edda;
+    --purple:#5c3a7a;
+    --purple-soft:#efe8f4;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+    --serif:"Songti SC","Noto Serif SC",Georgia,"Times New Roman",serif;
+    --sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:var(--sans);font-size:16px;line-height:1.8;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--blue);text-decoration:none;border-bottom:1px solid rgba(31,78,121,.25)}
+  a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  #progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:100}
+
+  .shell{display:grid;grid-template-columns:236px minmax(0,1fr);max-width:1360px;margin:0 auto}
+  aside{position:sticky;top:0;height:100vh;padding:30px 18px 24px 26px;border-right:1px solid var(--line);
+    display:flex;flex-direction:column;gap:14px}
+  .brand{font-family:var(--serif);font-size:13px;letter-spacing:.05em;color:var(--muted);line-height:1.6}
+  .brand b{display:block;color:var(--ink);font-size:16px;letter-spacing:.02em;margin-bottom:3px}
+  nav{display:flex;flex-direction:column;gap:1px;margin-top:4px;overflow-y:auto;min-height:0;
+    scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  nav a{border:0;color:var(--ink-2);font-size:12.5px;padding:4px 10px;border-radius:6px;
+    display:flex;gap:9px;align-items:baseline;transition:.16s;line-height:1.5}
+  nav a span{font-family:var(--mono);font-size:10px;color:var(--line-2);transition:.16s;flex:0 0 auto}
+  nav a:hover{background:var(--paper-2);color:var(--ink)}
+  nav a.active{background:var(--ink);color:var(--card)}
+  nav a.active span{color:#c9b9a8}
+  nav .grp{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--line-2);
+    padding:14px 10px 4px;text-transform:uppercase}
+  .side-note{margin-top:auto;flex:0 0 auto;font-size:11px;color:var(--muted);line-height:1.7;
+    border-top:1px solid var(--line);padding-top:12px}
+
+  main{padding:0 52px 130px;min-width:0}
+
+  header{padding:72px 0 44px;border-bottom:1px solid var(--line)}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--accent);margin-bottom:16px}
+  h1{font-family:var(--serif);font-weight:600;font-size:clamp(29px,4.2vw,44px);line-height:1.28;
+    margin:0 0 16px;letter-spacing:-.01em}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:16.5px;color:var(--ink-2);max-width:60ch;margin:0 0 24px;line-height:1.85}
+  .lede strong{color:var(--ink)}
+
+  section{padding:64px 0 6px;scroll-margin-top:20px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+  .sec-num{font-family:var(--mono);font-size:11.5px;color:var(--accent);letter-spacing:.1em;padding-top:5px}
+  h2{font-family:var(--serif);font-weight:600;font-size:clamp(22px,2.5vw,29px);margin:0;letter-spacing:-.005em}
+  .sec-sub{color:var(--muted);font-size:14px;max-width:66ch;margin:6px 0 26px}
+  h3{font-size:15px;font-weight:650;letter-spacing:.02em;margin:34px 0 14px;
+     display:flex;align-items:center;gap:10px}
+  h3::after{content:"";flex:1;height:1px;background:var(--line)}
+  p{margin:0 0 13px;max-width:70ch}
+  strong{color:var(--ink);font-weight:650}
+
+  .analogy{border:1px dashed var(--line-2);border-radius:10px;padding:14px 18px;margin:20px 0;
+    background:rgba(255,253,248,.65);font-size:14.2px;color:var(--ink-2);line-height:1.8}
+  .analogy .lbl{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--accent);
+    margin-bottom:5px;text-transform:uppercase}
+  .analogy p{margin:0}
+
+  .pa{display:inline-flex;align-items:baseline;gap:5px;font-family:var(--mono);font-size:10px;
+    color:var(--blue);background:var(--blue-soft);border-radius:99px;padding:1px 8px;
+    vertical-align:2px;margin-left:7px;border:0;white-space:nowrap}
+
+  .demo{background:var(--card);border:1px solid var(--line);border-radius:13px;margin:24px 0;overflow:hidden}
+  .demo-head{display:flex;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#fbf9f3,#fffdf8)}
+  .demo-head .t{font-size:13px;font-weight:650;letter-spacing:.01em}
+  .demo-head .hint{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.02em}
+  .demo-body{padding:20px 18px}
+  .demo-foot{padding:9px 18px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted);line-height:1.7}
+
+  .tokrow{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:4px 0 16px}
+  .tok{position:relative;font-family:var(--serif);font-size:17px;padding:6px 13px;border-radius:8px;
+    border:1px solid var(--line);transition:background .3s,color .2s,border-color .2s;
+    color:var(--ink);background:var(--paper);user-select:none}
+  .tok.sel{background:var(--ink);color:var(--card);border-color:var(--ink)}
+  .tok.ghost{opacity:.35;border-style:dashed}
+  .tok.cand{cursor:pointer;background:var(--card);border-color:var(--line-2)}
+  .tok.cand:hover{border-color:var(--accent);color:var(--accent)}
+  .tok.chosen{background:var(--accent);color:#fff;border-color:var(--accent);animation:pop .35s ease}
+  @keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+
+  .bars{display:grid;gap:5px;margin-top:4px}
+  .bar{display:grid;grid-template-columns:62px 1fr 58px;align-items:center;gap:9px;font-size:13px}
+  .bar .lab{text-align:right;color:var(--ink-2);font-family:var(--serif);font-size:14px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar .track{display:block;height:15px;background:var(--paper-2);border-radius:3px;overflow:hidden}
+  .bar .fill{display:block;height:100%;border-radius:3px;animation:grow .45s cubic-bezier(.2,.8,.3,1)}
+  @keyframes grow{from{width:0}}
+  .bar .val{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-align:right;white-space:nowrap}
+
+  .ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);
+    margin:0 0 14px;padding:9px 12px;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+  .ctl label{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--muted);min-width:56px}
+  .ctl input[type=range]{flex:1;min-width:110px;accent-color:var(--accent);height:3px}
+  .ctl .out{font-family:var(--mono);font-size:11.5px;color:var(--accent);min-width:52px;text-align:right}
+  .segbtns{display:flex;gap:5px;flex-wrap:wrap}
+  .segbtns button{font:inherit;font-size:11.5px;padding:3px 10px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);transition:.15s}
+  .segbtns button:hover{border-color:var(--ink-2)}
+  .segbtns button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:14px 0 4px}
+  .stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .stat .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;color:var(--muted);margin-bottom:3px}
+  .stat .v{font-family:var(--mono);font-size:16px;color:var(--ink);font-weight:600;letter-spacing:-.02em}
+  .stat .v small{font-size:10px;color:var(--muted);font-weight:400;margin-left:2px}
+  .stat.hi .v{color:var(--accent)}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:12px;margin:16px 0 6px}
+  .vcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 15px 12px;
+    display:flex;flex-direction:column;gap:6px;transition:.2s}
+  .vcard:hover{border-color:var(--line-2);transform:translateY(-2px);box-shadow:0 8px 22px -16px rgba(0,0,0,.4)}
+  .vcard .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .vcard h4{margin:0;font-size:14.5px;font-weight:650;line-height:1.4}
+  .vcard .yr{font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap;padding-top:3px}
+  .vcard .org{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.02em}
+  .vcard p{font-size:13px;color:var(--ink-2);margin:0;line-height:1.72}
+  .vcard .cost{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;margin-top:auto}
+  .vcard .cost b{color:var(--accent);font-weight:600;font-family:var(--mono);font-size:9.5px;
+    letter-spacing:.06em;margin-right:5px}
+
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);margin:16px 0}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;min-width:640px}
+  thead th{text-align:left;font-family:var(--mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;
+    color:var(--muted);font-weight:500;padding:10px 13px;border-bottom:1px solid var(--line);background:var(--paper-2)}
+  tbody td{padding:9px 13px;border-bottom:1px solid rgba(0,0,0,.045);vertical-align:middle;color:var(--ink-2)}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:rgba(0,0,0,.015)}
+  td.name{color:var(--ink);font-weight:600;white-space:nowrap}
+  td.mono{font-family:var(--mono);font-size:11px;white-space:nowrap}
+
+  .tl{position:relative;margin:14px 0 0}
+  .tl::before{content:"";position:absolute;left:78px;top:10px;bottom:10px;width:1px;background:var(--line-2)}
+  .tl-item{display:grid;grid-template-columns:78px 1fr;padding-bottom:14px;position:relative}
+  .tl-year{font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:right;padding:10px 20px 0 0}
+  .tl-body{position:relative;margin-left:22px;background:var(--card);border:1px solid var(--line);
+    border-radius:8px;padding:10px 14px;transition:.2s}
+  .tl-body::before{content:"";position:absolute;left:-28px;top:15px;width:8px;height:8px;border-radius:50%;
+    background:var(--paper);border:2px solid var(--line-2);transition:.2s}
+  .tl-item:hover .tl-body{border-color:var(--line-2);transform:translateX(2px)}
+  .tl-item:hover .tl-body::before{border-color:var(--accent);background:var(--accent)}
+  .tl-title{font-weight:650;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+  .tl-title .org{font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400}
+  .tl-desc{font-size:12.8px;color:var(--ink-2);margin-top:2px;line-height:1.65}
+  .tl-item.era .tl-body{background:var(--accent-soft);border-color:#e6c8bd}
+
+  .chip{display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;
+    padding:1px 7px;border-radius:99px;line-height:1.7}
+  .c-found{background:#f0e6d2;color:#7a5a1c}
+  .c-arch{background:#ece4f2;color:#5c3a7a}
+  .c-scale{background:#e3ecf5;color:#1f4e79}
+  .c-eff{background:#e0efe6;color:#2f6b4f}
+
+  ul.clean{list-style:none;padding:0;margin:14px 0}
+  ul.clean li{position:relative;padding:0 0 12px 22px;font-size:14px;color:var(--ink-2);line-height:1.8}
+  ul.clean li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;
+    background:var(--accent);opacity:.65}
+  ul.clean li b{color:var(--ink)}
+
+  .callout{border-left:3px solid var(--accent);background:linear-gradient(90deg,var(--accent-soft),transparent 88%);
+    padding:13px 18px;border-radius:0 8px 8px 0;margin:22px 0;font-size:14px;color:var(--ink-2);line-height:1.85}
+  .callout b{color:var(--ink)}
+  .callout code{font-family:var(--mono);font-size:.92em;background:rgba(0,0,0,.05);padding:1px 5px;border-radius:3px}
+  .callout.blue{border-color:var(--blue);background:linear-gradient(90deg,var(--blue-soft),transparent 88%)}
+  .callout.green{border-color:var(--green);background:linear-gradient(90deg,var(--green-soft),transparent 88%)}
+
+  figure{margin:22px 0;text-align:center}
+  figure svg{max-width:100%;height:auto}
+  figcaption{font-size:12px;color:var(--muted);margin-top:8px;font-family:var(--mono);letter-spacing:.02em}
+
+  .hm{display:grid;gap:1.5px;width:max-content}
+  .hm i{width:18px;height:18px;border-radius:2px;display:block;background:#f1eee5;
+    transition:background .25s,transform .2s}
+  .hm i.on{background:rgba(178,58,30,.72)}
+  .hm i.diag{outline:1.5px solid var(--ink);outline-offset:-1.5px}
+
+  /* ---- inline mini panel ---- */
+  .mini{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px 16px;margin:20px 0}
+  .mini .mt{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--accent);margin-bottom:10px;text-transform:uppercase}
+
+  /* ---- position demos ---- */
+  .pm-wrap{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .pm-grid{display:grid;gap:2px;width:max-content}
+  .pm-grid .cell{width:26px;height:26px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:8px;color:rgba(255,255,255,.85);transition:background .25s}
+  .pm-axis{display:grid;gap:2px;width:max-content}
+  .pm-axis span{height:26px;display:flex;align-items:center;font-family:var(--serif);font-size:12px;color:var(--muted)}
+  .pm-corner{width:26px;height:26px}
+
+  .poscmp{display:grid;grid-template-columns:1fr 1px 1fr;gap:20px;align-items:start}
+  .poscol{min-width:0}
+  .posh{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--muted)}
+  .posdiv{background:var(--line);width:1px;height:100%}
+  .posq{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.02em}
+  .posverdict{margin-top:18px;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.75}
+  .posverdict.same{background:rgba(178,58,30,.07);border:1px solid rgba(178,58,30,.25);color:#8f2d16}
+  .posverdict.diff{background:rgba(47,107,79,.07);border:1px solid rgba(47,107,79,.25);color:#2f6b4f}
+  .poscmp .bar{grid-template-columns:26px 1fr 44px}
+  .poscmp .bar .lab{font-size:13px}
+  .posviz{text-align:center}
+  #rp-ladder svg{max-width:660px}
+  .posviz svg{width:100%;max-width:560px;height:auto;display:block;margin:0 auto}
+
+  /* ---- ffn strip ---- */
+  .ffnstrip{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;margin:20px 0}
+  .ffnstrip .fsb{flex:1 1 120px;background:var(--card);border:1px solid var(--line);border-radius:9px;
+    padding:12px 14px;text-align:center}
+  .ffnstrip .fsb.wide{flex:1.4 1 170px;background:var(--green-soft);border-color:#b3d6c2}
+  .ffnstrip .fsb b{display:block;font-family:var(--serif);font-size:22px;color:var(--ink);line-height:1.2}
+  .ffnstrip .fsb.wide b{color:var(--green)}
+  .ffnstrip .fsb span{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .ffnstrip .fsa{align-self:center;font-size:15px;color:var(--line-2);white-space:nowrap;padding:0 2px}
+
+  /* ---- block legend & stepper ---- */
+  .legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:16px;font-size:11.5px;color:var(--muted)}
+  .legend .li{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .legend .sw{width:15px;height:10px;border-radius:2px;border:1px solid;display:inline-block}
+  .legend .ln{width:20px;display:inline-block}
+
+
+  .stepctl{display:flex;align-items:center;gap:7px;margin-top:14px;flex-wrap:wrap}
+  .stepctl button{font:inherit;font-size:12px;padding:4px 12px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);transition:.15s;line-height:1.6}
+  .stepctl button:hover{border-color:var(--ink-2);color:var(--ink)}
+  .stepctl .cnt{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-left:2px}
+  .stepctl .tip{font-size:11.5px;color:var(--muted);margin-left:6px}
+
+
+  .zone-note .zidx{font-family:var(--mono);font-size:9.5px;color:var(--line-2);margin-left:auto;white-space:nowrap}
+  .zone-note p{margin:6px 0 0;font-size:12.8px;line-height:1.85}
+  .zfig{background:var(--paper);border:1px solid var(--line);border-radius:8px;
+    padding:10px 12px 8px;margin:12px 0 10px;text-align:center}
+  .zfig svg{width:100%;height:auto;display:block;margin:0 auto}
+
+  /* ---- block diagram ---- */
+  .blockwrap{display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:center}
+  .zone{cursor:pointer;transition:.18s}
+  .zone:hover rect,.zone:hover circle{filter:brightness(.96)}
+  .zone.on rect,.zone.on circle{stroke:var(--accent);stroke-width:2}
+  .zone-note{border:1px solid var(--line);border-radius:9px;padding:13px 15px;background:var(--paper);
+    min-height:118px;font-size:13px;color:var(--ink-2);line-height:1.8}
+  .zone-note .zt{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+    font-weight:650;color:var(--ink);font-size:13.5px;margin-bottom:5px}
+  .zone-note .zm{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.04em;margin-bottom:6px}
+
+  /* ---- evo toggle ---- */
+  .evo{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .evocol{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .evocol h4{margin:0 0 4px;font-size:13px}
+  .evocol .sub{font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:12px}
+  .evorow{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 0;
+    border-bottom:1px dashed rgba(0,0,0,.06)}
+  .evorow:last-child{border-bottom:0}
+  .evorow .k{color:var(--muted);font-family:var(--mono);font-size:10px}
+  .evorow .v{color:var(--ink);font-weight:600}
+  .evorow .v.old{color:#8a6a1f}
+  .evorow .v.new{color:var(--green)}
+
+  /* ---- sampler ---- */
+  .samp-row{display:grid;grid-template-columns:60px 1fr 52px 44px;align-items:center;gap:9px;
+    font-size:12.5px;padding:3px 0;transition:opacity .2s}
+  .samp-row .tk{font-family:var(--serif);font-size:14px;text-align:right;color:var(--ink)}
+  .samp-row .tr{display:block;height:14px;background:var(--paper-2);border-radius:3px;overflow:hidden}
+  .samp-row .fl{display:block;height:100%;border-radius:3px;background:var(--accent);
+    animation:grow .35s cubic-bezier(.2,.8,.3,1)}
+  .samp-row .pc{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:right}
+  .samp-row .mark{font-family:var(--mono);font-size:9px;text-align:center;color:var(--line-2)}
+  .samp-row.cut{opacity:.32}
+  .samp-row.cut .fl{background:var(--line-2)}
+  .samp-row.picked .fl{background:var(--green)}
+  .samp-row.picked .tk{color:var(--green)}
+
+  /* ---- prefill/decode ---- */
+  .pd-row{display:flex;gap:5px;flex-wrap:wrap;margin:14px 0;align-items:center}
+  .pd-cell{width:34px;height:34px;border-radius:5px;border:1px solid var(--line);background:var(--paper);
+    display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:13px;
+    transition:background .25s,border-color .25s,transform .25s}
+  .pd-cell.prompt{background:var(--blue-soft);border-color:#b9d0e2}
+  .pd-cell.active{background:var(--accent);color:#fff;border-color:var(--accent);transform:translateY(-2px)}
+  .pd-cell.done{background:#efe9dc;border-color:var(--line-2)}
+  .pd-cell.new{background:var(--green-soft);border-color:#a9cdb9;color:var(--green)}
+
+  .refs{columns:2;column-gap:34px;font-size:12.3px;color:var(--ink-2);margin-top:6px}
+  .refs li{break-inside:avoid;margin-bottom:8px;line-height:1.55}
+  @media(max-width:760px){.refs{columns:1}}
+
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+
+  #top{position:fixed;right:24px;bottom:24px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);cursor:pointer;font-size:14px;opacity:0;pointer-events:none;
+    transition:.25s;box-shadow:0 4px 16px -8px rgba(0,0,0,.35)}
+  #top.on{opacity:1;pointer-events:auto}
+
+  @media(max-width:960px){
+    .shell{grid-template-columns:1fr}
+    aside{position:sticky;top:0;height:auto;z-index:20;background:rgba(247,245,239,.95);
+      backdrop-filter:blur(10px);border-right:0;border-bottom:1px solid var(--line);
+      padding:10px 16px;flex-direction:row;align-items:center;gap:14px;overflow-x:auto}
+    .brand,.side-note{display:none}
+    nav{flex-direction:row;gap:3px;margin:0;overflow:visible}
+    nav .grp{display:none}
+    nav a{white-space:nowrap;font-size:12px;padding:4px 8px}
+    nav a span{display:none}
+    main{padding:0 18px 90px}
+    header{padding:40px 0 28px}
+    .blockwrap,.evo{grid-template-columns:1fr}
+    .tl::before{left:54px}
+    .tl-item{grid-template-columns:54px 1fr}
+    .tl-year{font-size:10px;padding-right:12px}
+    .tl-body{margin-left:16px}
+    .tl-body::before{left:-22px}
+  }
+  @media print{
+    aside,#progress,#top{display:none}
+    .shell{display:block}
+    main{padding:0}
+    .demo,.vcard,.tl-body{break-inside:avoid}
+  }
+</style>
+<style>
+  .g-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11.5px}
+  .g-table td,.g-table th{border:1px solid var(--line);padding:4px 7px;text-align:center}
+  .g-table th{background:var(--paper-2);color:var(--muted);font-weight:500;font-size:9.5px;
+    letter-spacing:.06em;text-transform:uppercase}
+  .g-table td.hit{background:rgba(178,58,30,.1);color:var(--accent);font-weight:600}
+  .g-table td.miss{color:var(--line-2)}
+
+  .seq{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+  .seq span{font-family:var(--serif);font-size:15px;padding:5px 11px;border-radius:7px;
+    border:1px solid var(--line);background:var(--paper);transition:.2s}
+  .seq span.ctx{background:rgba(31,78,121,.14);border-color:#b9d0e2}
+  .seq span.pred{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .seq span.query{box-shadow:0 0 0 2px var(--ink)}
+  .seq span.dim{opacity:.3}
+
+  .routebox{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:16px 18px;margin:18px 0}
+  .routebox svg{width:100%;max-width:640px;height:auto;display:block;margin:0 auto}
+
+  .tv{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+  .tvcol{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .tvcol .h{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--muted);margin-bottom:8px}
+  .tvcol .big{font-family:var(--mono);font-size:22px;color:var(--ink);font-weight:600;letter-spacing:-.02em}
+  .tvcol .big.old{color:#8a6a1f}
+  .tvcol .big.new{color:var(--accent)}
+  @media(max-width:760px){.tv{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div class="shell">
+
+<aside>
+  <div class="brand">
+    <b>n-gram</b>
+    从数数到神经网络<br>再回到查表
+  </div>
+  <nav id="toc">
+    <div class="grp">理论</div>
+    <a href="#what"><span>01</span>什么是一个 n-gram</a>
+    <a href="#classic"><span>02</span>经典语言模型</a>
+    <a href="#flaws"><span>03</span>三个致命问题</a>
+    <div class="grp">关系</div>
+    <a href="#same"><span>04</span>和 LLM 是同一个目标</a>
+    <a href="#induction"><span>05</span>上下文里的现建表</a>
+    <a href="#places"><span>06</span>它在 LLM 里出现的四处</a>
+    <div class="grp">回归</div>
+    <a href="#routes"><span>07</span>输入侧的三条路线</a>
+    <a href="#ngrammer"><span>08</span>N-Grammer 与 Engram</a>
+    <a href="#ple"><span>09</span>Qwen4 的 PLE</a>
+    <a href="#why"><span>10</span>为什么是现在</a>
+    <div class="grp">收尾</div>
+    <a href="#line"><span>11</span>时间线与争议</a>
+    <a href="#refs"><span>12</span>参考</a>
+  </nav>
+  <div class="side-note">
+    12 节 · 6 个交互演示<br>
+    数据截至 2026-12
+  </div>
+</aside>
+
+<main>
+
+<header>
+  <div class="kicker">理论专题 · 统计语言模型</div>
+  <h1>n-gram：<br>一个 1948 年的想法，<em>在 2026 年回到架构里</em></h1>
+  <p class="lede">
+    n-gram 是最古老的语言模型：数一数哪几个词总是一起出现。它简单到不需要训练、也不需要梯度，
+    却因为三个致命缺陷被神经网络取代。有趣的是，过去两年它又以「嵌入表」的形式回到了大模型架构里——
+    DeepSeek 的 Engram、Qwen4 的 PLE，本质都是在说同一句话：<strong>有些事不该让注意力去算，该查表。</strong>
+  </p>
+</header>
+
+<!-- ============ 01 ============ -->
+<section id="what">
+  <div class="sec-head"><div class="sec-num">01</div><h2>什么是一个 n-gram</h2></div>
+  <p class="sec-sub">就是「连续 n 个 token」。所有理论都从这个朴素定义长出来。</p>
+
+  <p>给定一句话，按固定窗口切下去，每一段就是一个 n-gram：</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">一句话里能切出哪些 n-gram</span><span class="hint">拖动窗口大小</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>n =</label>
+        <input type="range" id="ng-n" min="1" max="4" step="1" value="2">
+        <span class="out" id="ng-n-out">2</span>
+      </div>
+      <div class="seq" id="ng-seq"></div>
+      <div id="ng-list" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:14px"></div>
+    </div>
+    <div class="demo-foot">
+      n=1 叫 unigram（单个词），n=2 叫 bigram，n=3 叫 trigram。窗口每滑动一格就产生一个新的片段，所以一句话会产出（长度 − n + 1）个 n-gram。
+    </div>
+  </div>
+
+  <p>n-gram 本身只是个切分方式。真正的理论价值在于：<b>它可以用来近似「下一个词的概率」</b>。</p>
+</section>
+
+<!-- ============ 02 ============ -->
+<section id="classic">
+  <div class="sec-head"><div class="sec-num">02</div><h2>经典语言模型：靠数数预测下一个词</h2></div>
+  <p class="sec-sub">1948 年香农就在做这件事。它的全部数学，就是一个条件概率加一次除法。</p>
+
+  <p>一句话的概率，按链式法则展开：</p>
+  <div class="demo" style="margin:16px 0">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx" style="font-size:clamp(15px,1.9vw,20px);white-space:normal;line-height:2.2">
+        P(w<sub>1</sub>w<sub>2</sub>…w<sub>T</sub>) = ∏<sub>t</sub> P(w<sub>t</sub> | w<sub>1</sub>…w<sub>t−1</sub>)
+      </div>
+    </div>
+  </div>
+
+  <p>问题是：条件「前面所有词」越来越长，没法枚举。于是 n-gram 模型引入一个<b>马尔可夫假设</b>——只看最近 n−1 个词：</p>
+
+  <div class="demo" style="margin:16px 0">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx" style="font-size:clamp(15px,1.9vw,20px);white-space:normal;line-height:2.2">
+        P(w<sub>t</sub> | w<sub>1</sub>…w<sub>t−1</sub>) &nbsp;≈&nbsp; P(w<sub>t</sub> | w<sub>t−n+1</sub>…w<sub>t−1</sub>)
+      </div>
+    </div>
+  </div>
+
+  <p>参数怎么来？<b>直接数。</b>用最大似然估计：</p>
+
+  <div class="demo" style="margin:16px 0">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx" style="font-size:clamp(15px,1.9vw,20px);white-space:normal;line-height:2.4">
+        P(w<sub>t</sub> | context) &nbsp;=&nbsp; count(context, w<sub>t</sub>) &nbsp;/&nbsp; count(context)
+      </div>
+      <p class="step-text" style="text-align:center;margin:8px 0 0">
+        分子是「这个搭配出现了几次」，分母是「这个上下文出现了几次」。就这么简单。
+      </p>
+    </div>
+  </div>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">用一个小语料现场数一遍</span><span class="hint">切换 n</span></div>
+    <div class="demo-body">
+      <div id="cl-corpus" style="font-family:var(--serif);font-size:14px;line-height:2;color:var(--ink-2);
+        background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px"></div>
+      <div class="segbtns" style="margin-bottom:12px">
+        <button class="on" data-cg="1">unigram</button>
+        <button data-cg="2">bigram</button>
+        <button data-cg="3">trigram</button>
+      </div>
+      <div style="overflow-x:auto" id="cl-table"></div>
+      <div class="zone-note" id="cl-note" style="min-height:0;margin-top:12px"></div>
+    </div>
+    <div class="demo-foot">
+      真实语料当然不会这么小。但注意一件重要的事：随着 n 变大，表里的格子会迅速变空——这就是下一节要讲的问题。
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 FLAWS ============ -->
+<section id="flaws">
+  <div class="sec-head"><div class="sec-num">03</div><h2>三个致命问题</h2></div>
+  <p class="sec-sub">n-gram 模型在 2000 年代被神经网络取代，不是因为不准，是因为这三件事它结构上做不到。</p>
+
+  <h3>① 维度爆炸：表的大小是词表的 n−1 次方</h3>
+  <p>要存下所有可能的上文，需要的格子数是 V<sup>n−1</sup> × V。词表 5 万、n=3 时是多少？</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 这张表要多大</span><span class="hint">拖动滑块</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>词表 V</label>
+        <input type="range" id="fl-v" min="1000" max="200000" step="1000" value="50000">
+        <span class="out" id="fl-v-out">50K</span>
+      </div>
+      <div class="ctl">
+        <label>n =</label>
+        <input type="range" id="fl-n" min="2" max="6" step="1" value="3">
+        <span class="out" id="fl-n-out">3</span>
+      </div>
+      <div class="bars" id="fl-bars" style="margin-top:6px"></div>
+      <div class="stats">
+        <div class="stat hi"><div class="k">需要存的格子</div><div class="v" id="fl-cells">—</div></div>
+        <div class="stat"><div class="k">相当于</div><div class="v" id="fl-size">—</div></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      按每个格子 1 个 float32（4 字节）估算。把 n 从 2 拖到 5 就明白了——这就是为什么现实中几乎没人用 n ≥ 5 的 n-gram 模型。
+    </div>
+  </div>
+
+  <h3>② 稀疏：绝大多数格子里是 0</h3>
+  <p>表虽然大，但真实语料只覆盖其中极小一部分。绝大多数「上文」一次都没出现过，按最大似然算出来概率是 <b>0</b>——而这会让整句概率变成 0，在困惑度上直接爆炸。</p>
+  <p>经典解法是<b>平滑</b>：给没见过的搭配分一点概率、把见过的减一点。Kneser-Ney 平滑是这一支的顶峰，能把标准数据集上的困惑度压到相当好的水平——但它仍然是在修补漏洞，不是解决问题。</p>
+
+  <h3>③ 零泛化：离散符号之间没有「相似」</h3>
+  <p>这是最致命的一条。</p>
+  <p>在 bigram 模型里，「一只黑猫」和「一只白猫」是<b>两个完全无关的元组</b>。它学到的知识不能从「黑」迁移到「白」，因为 token id 之间没有任何距离概念。</p>
+
+  <div class="tv">
+    <div class="tvcol">
+      <div class="h">n-gram 看到的世界</div>
+      <p style="font-size:13.5px;margin:0">一个个离散的 id。见过就是 1，没见过就是 0。<b>黑 ≠ 白，猫 ≠ 猫咪。</b></p>
+    </div>
+    <div class="tvcol">
+      <div class="h">神经网络看到的世界</div>
+      <p style="font-size:13.5px;margin:0">一个连续向量空间。「黑」和「白」是邻居，「猫」和「猫咪」几乎重合。<b>学到的东西自动迁移。</b></p>
+    </div>
+  </div>
+
+  <div class="callout">
+    <b>所以神经网络语言模型的核心贡献不是「更准」，而是「换了一种表示」：</b>
+    把离散的 token 映射到连续向量，让相似性变得可计算。n-gram 的三个问题，全部由这一次换表示同时解决。
+  </div>
+</section>
+
+<!-- ============ 04 SAME OBJECTIVE ============ -->
+<section id="same">
+  <div class="sec-head"><div class="sec-num">04</div><h2>核心：LLM 和 n-gram 是同一个目标</h2></div>
+  <p class="sec-sub">这是理解全篇的关键。两者在数学上做的是同一件事，区别只在「条件」怎么表示。</p>
+
+  <p>n-gram 模型的训练目标是最大化语料概率——取负对数，就是最小化<b>下一个 token 的交叉熵</b>。</p>
+  <p>GPT 系列模型的损失函数，也是<b>下一个 token 的交叉熵</b>。</p>
+
+  <div class="demo" style="margin:18px 0">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx" style="font-size:clamp(15px,1.9vw,20px);white-space:normal;line-height:2.4">
+        L = − Σ<sub>t</sub> log P(w<sub>t</sub> | context)
+      </div>
+      <p class="step-text" style="text-align:center;margin:8px 0 0">
+        一模一样。n-gram 用数数估这个 P，Transformer 用神经网络估这个 P。
+      </p>
+    </div>
+  </div>
+
+  <p>唯一的差别是 <b>context 怎么表示</b>：</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>n-gram</th><th>Transformer</th></tr></thead>
+      <tbody>
+        <tr><td class="name">条件是什么</td><td>最近 n−1 个 token 的精确 id 元组</td><td>整段上下文经注意力得到的连续向量</td></tr>
+        <tr><td class="name">参数量</td><td>V<sup>n</sup> 个计数</td><td>几十亿到几千亿个权重</td></tr>
+        <tr><td class="name">相似输入</td><td>完全不同，各查各的</td><td>落在相近的向量上，共享知识</td></tr>
+        <tr><td class="name">上下文长度</td><td>固定 n−1</td><td>不固定，看多远由注意力决定</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout blue">
+    <b>一句话：Transformer 是一个连续化的、无限阶的 n-gram 模型。</b>
+    把 n 从「固定窗口」放宽到「整段序列」，把「离散查表」换成「连续函数」，其余全一样。
+  </div>
+</section>
+
+<!-- ============ 05 INDUCTION ============ -->
+<section id="induction">
+  <div class="sec-head"><div class="sec-num">05</div><h2>注意力里藏着一张现建的 bigram 表</h2></div>
+  <p class="sec-sub">这是个漂亮的发现：Transformer 并没有抛弃 n-gram，它在上下文里现场重建了一张。</p>
+
+  <p>2022 年的一项发现（Olsson 等，Anthropic）指出，模型里存在一种叫 <b>induction head</b> 的注意力头组合，行为是这样的：</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · induction head 在做什么</span><span class="hint">点击「跑一遍」</span></div>
+    <div class="demo-body">
+      <div class="seq" id="in-seq"></div>
+      <div style="text-align:center;margin:12px 0">
+        <button id="in-run" style="font:inherit;font-size:12.5px;padding:6px 18px;border-radius:99px;
+          border:1px solid var(--ink);background:var(--ink);color:var(--card);cursor:pointer">跑一遍</button>
+      </div>
+      <div class="zone-note" id="in-note" style="min-height:0"></div>
+    </div>
+    <div class="demo-foot">
+      序列里出现过「猫 → 跑」，现在又遇到「猫」，于是预测下一个是「跑」。这就是在上下文里做 bigram 查表——只不过这张表是从当前这段文本现建的。
+    </div>
+  </div>
+
+  <p>它的机制是两个头接力：</p>
+  <ul class="clean">
+    <li><b>上一词头</b>：把每个位置的表示改写成「我前面那个词是谁」</li>
+    <li><b>归纳头</b>：拿当前位置的 token 去匹配前面所有「上一词」的位置，找到同一个词，然后复制它后面的内容</li>
+  </ul>
+
+  <div class="callout">
+    <b>这被认为是 in-context learning 的机制基础之一。</b>
+    模型没有「学习」，它是在上下文里做统计——<b>而这正是 n-gram 模型做的事</b>。
+    所以 n-gram 从未离开，只是从「预训练的参数」搬到了「推理时的上下文」。
+  </div>
+</section>
+
+<!-- ============ 06 PLACES ============ -->
+<section id="places">
+  <div class="sec-head"><div class="sec-num">06</div><h2>n-gram 在 LLM 生态里出现的四个位置</h2></div>
+  <p class="sec-sub">同名不同物。搞清楚这四个，就不会被术语绕晕。</p>
+
+  <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+    <div class="vcard"><div class="top"><h4>① 输入侧 · 嵌入表</h4></div>
+      <p>把 n-gram 哈希成一个索引，查一张大表得到向量，注入模型。Qwen4 的 PLE、DeepSeek 的 Engram 都在这里。</p>
+      <div class="cost"><b>作用</b>用查表替代「让注意力现学局部搭配」</div></div>
+
+    <div class="vcard"><div class="top"><h4>② 计算侧 · 归纳头</h4></div>
+      <p>注意力自身实现「A 后面是 B，现在看到 A 就预测 B」。不是参数，是行为。</p>
+      <div class="cost"><b>作用</b>in-context learning 的机制</div></div>
+
+    <div class="vcard"><div class="top"><h4>③ 解码侧 · 约束</h4></div>
+      <p>no-repeat n-gram：禁止输出和最近 n 个 token 重复的片段，防止复读。beam search 里也用 n-gram 屏蔽。</p>
+      <div class="cost"><b>作用</b>推理时的工程手段</div></div>
+
+    <div class="vcard"><div class="top"><h4>④ 评估侧 · 指标</h4></div>
+      <p>BLEU / ROUGE 算生成文本和参考文本的 n-gram 重合率；困惑度本质是 n-gram 概率的几何平均。</p>
+      <div class="cost"><b>作用</b>衡量质量与重复</div></div>
+  </div>
+
+  <div class="callout blue">
+    下面三节只讲 ①，因为这是 2026 年唯一在架构层面「正在发生」的事。
+  </div>
+</section>
+
+<!-- ============ 07 ROUTES ============ -->
+<section id="routes">
+  <div class="sec-head"><div class="sec-num">07</div><h2>把它放回网络的三种方式</h2></div>
+  <p class="sec-sub">同样是「注入 n-gram 信息」，放的位置不同，性质就完全不同。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">三种植入位置</span><span class="hint">点击切换</span></div>
+    <div class="demo-body">
+      <div class="segbtns" style="margin-bottom:16px">
+        <button class="on" data-rt="a">(a) 改进词表嵌入</button>
+        <button data-rt="b">(b) 输入层相加</button>
+        <button data-rt="c">(c) 残差流注入</button>
+      </div>
+      <div class="routebox" id="rt-viz" style="margin:0"></div>
+      <div class="zone-note" id="rt-note" style="min-height:0;margin-top:14px"></div>
+    </div>
+    <div class="demo-foot">
+      三种都能叫「n-gram 嵌入」，但它们改的东西完全不同：(a) 改查表本身，(b) 改输入，(c) 改中间层的信息流。
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>改在哪</th><th>代表</th><th>代价</th></tr></thead>
+      <tbody>
+        <tr><td class="name">(a) 词表嵌入</td><td>把 n-gram 哈希进同一张嵌入表</td><td>fastText 字符 n-gram</td><td>词表固定，无法扩展</td></tr>
+        <tr><td class="name">(b) 输入相加</td><td>独立 n-gram 嵌入加到 token embedding 上</td><td>N-Grammer (2022)</td><td>只影响第一层</td></tr>
+        <tr><td class="name">(c) 残差流注入</td><td>在中间某层把 n-gram 结果门控写入残差</td><td>Engram、Qwen4 PLE</td><td>要处理超大表和主机内存</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>(c) 是当前的主流，因为它可以和 MoE 并存：<b>MoE 扩展的是「参数轴」，n-gram 表扩展的是「记忆轴」</b>，两者正交。</p>
+</section>
+
+<!-- ============ 08 N-GRAMMER & ENGRAM ============ -->
+<section id="ngrammer">
+  <div class="sec-head"><div class="sec-num">08</div><h2>两个关键工作：N-Grammer 与 Engram</h2></div>
+  <p class="sec-sub">一个提出想法，一个把它理论化。中间隔了三年半。</p>
+
+  <h3>N-Grammer（Google, 2022）</h3>
+  <p>第一个系统性地把 n-gram 层塞进 Transformer 的工作。做法是把文本序列做离散化（类似把 token 聚成簇），用<b>潜在表示</b>构造 n-gram，再映射回向量加到输入上。</p>
+  <p>结论是：在同等质量下，比标准 Transformer <b>推理更快</b>。但当时它没有火起来——2022 年大家都在忙 scaling，没人关心这点效率。</p>
+
+  <h3>Engram（DeepSeek, 2026.01）</h3>
+  <p>真正的转折点。它把这件事提到了理论高度，并给出了三个关键贡献：</p>
+
+  <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr))">
+    <div class="vcard"><div class="top"><h4>① 一条新的稀疏轴</h4></div>
+      <p>MoE 是「条件计算」——按需激活专家。Engram 提出「<b>条件记忆</b>」——按需查表。两者正交，可以同时用。</p>
+      <div class="cost"><b>原话</b>conditional memory as a complementary sparsity axis</div></div>
+
+    <div class="vcard"><div class="top"><h4>② 稀疏分配定律</h4></div>
+      <p>把参数预算分给「神经网络（MoE）」还是「静态记忆（Engram）」，存在一个 <b>U 型的最优比例</b>。太少没效果，太多挤占推理。</p>
+      <div class="cost"><b>产出</b>Sparsity Allocation 的 scaling law</div></div>
+
+    <div class="vcard"><div class="top"><h4>③ 意外的主要收益在推理</h4></div>
+      <p>本来以为它会提升知识检索，结果<b>推理类任务的涨幅更大</b>。机制分析说：它把早层从「静态模式重建」里解放出来，等于给推理多留了有效深度。</p>
+      <div class="cost"><b>数据</b>BBH +5.0，ARC-C +3.7</div></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>基准</th><th>相对同参数同算力 MoE 的提升</th><th>类型</th></tr></thead>
+      <tbody>
+        <tr><td class="name">MMLU</td><td class="mono">+3.4</td><td>知识</td></tr>
+        <tr><td class="name">CMMLU</td><td class="mono">+4.0</td><td>知识（中文）</td></tr>
+        <tr><td class="name">BBH</td><td class="mono">+5.0</td><td>推理</td></tr>
+        <tr><td class="name">ARC-Challenge</td><td class="mono">+3.7</td><td>推理</td></tr>
+        <tr><td class="name">HumanEval</td><td class="mono">+3.0</td><td>代码</td></tr>
+        <tr><td class="name">MATH</td><td class="mono">+2.4</td><td>数学</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p style="font-size:12.5px;color:var(--muted)">Engram 规模做到 27B 参数，对比对象是严格等参数、等 FLOPs 的 MoE 基线。以上数字出自论文摘要。</p>
+
+  <div class="callout">
+    <b>这张表最反直觉的地方：</b>查表模块本该提升「记忆/知识」，结果提升最大的是<b>推理</b>。
+    这印证了一个观点——<b>早层的大量算力其实浪费在重建局部模式上</b>，把这些卸载到表里，深度就被释放了。
+  </div>
+</section>
+
+<!-- ============ 09 PLE ============ -->
+<section id="ple">
+  <div class="sec-head"><div class="sec-num">09</div><h2>Qwen4 的 PLE：把这件事工程化</h2></div>
+  <p class="sec-sub">Per-Layer Embedding。名字叫「逐层」，但 Qwen4-35B-A3B 里它只放在第 2 层——那一个模块有 20.5B 参数。</p>
+
+  <p>具体规格（来自 Qwen4 模型卡与推理框架文档）：</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>项目</th><th>取值</th></tr></thead>
+      <tbody>
+        <tr><td class="name">位置</td><td class="mono">第 2 个 decoder 层</td></tr>
+        <tr><td class="name">表大小</td><td class="mono">20.5B 参数 / 1000 万条 n-gram</td></tr>
+        <tr><td class="name">n 的取值</td><td class="mono">bigram + trigram</td></tr>
+        <tr><td class="name">每 token 读取</td><td class="mono">16 行（8 条 bigram + 8 条 trigram）</td></tr>
+        <tr><td class="name">合并方式</td><td class="mono">16 条合成 1 条 → 门控 → 写进 4 条残差流</td></tr>
+        <tr><td class="name">后处理</td><td class="mono">短卷积，混入邻域模式</td></tr>
+        <tr><td class="name">存放位置</td><td class="mono">主机内存（不占显存）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 一个位置读了哪 16 行</span><span class="hint">点击句子里的词</span></div>
+    <div class="demo-body">
+      <div class="seq" id="pl-seq"></div>
+      <div class="tv" style="margin-top:16px">
+        <div class="tvcol">
+          <div class="h">BIGRAM · 8 条</div>
+          <div id="pl-bi" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+        </div>
+        <div class="tvcol">
+          <div class="h">TRIGRAM · 8 条</div>
+          <div id="pl-tri" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+        </div>
+      </div>
+      <div class="zone-note" id="pl-note" style="min-height:0;margin-top:12px"></div>
+    </div>
+    <div class="demo-foot">
+      图中为示意：12 条不同 n-gram 对应 12 行（真实是 8+8=16 行）。关键在于「哈希」——不需要为每个可能的 n-gram 分配独立 id，而是算出一个下标直接取。
+    </div>
+  </div>
+
+  <h3>为什么放在第 2 层</h3>
+  <p>第 1 层注意力已经做过一次局部混合，到第 2 层时，模型手里有了「邻域已经糊过一遍」的表示——这时候补上精确的局部搭配信息最划算。</p>
+  <p>放得更早（输入层）会和 token embedding 打架；放得更晚（中间层）则失去了「解放后面所有层」的意义。</p>
+
+  <h3>哈希是怎么做的</h3>
+  <p>不能给 10 万词表的所有 bigram（10<sup>10</sup> 种）和 trigram（10<sup>15</sup> 种）都分配独立 id。做法是<b>哈希</b>：</p>
+  <p><code>index = hash(token_ids) mod table_size</code></p>
+  <p>必然有碰撞，但碰撞率可控，且训练时模型会学会容忍——本质上是把「精确 id」换成了「大概率对得上」。</p>
+</section>
+
+<!-- ============ 10 WHY NOW ============ -->
+<section id="why">
+  <div class="sec-head"><div class="sec-num">10</div><h2>为什么是现在</h2></div>
+  <p class="sec-sub">这个想法 2022 年就有，为什么等到 2026 年才被认真做？三个前提同时到位了。</p>
+
+  <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+    <div class="vcard"><div class="top"><h4>① 主机内存变得可用</h4></div>
+      <p>20B 的表放显存太浪费，放 CPU 内存靠 PCIe 稀疏取数则完全可行。查表是 <b>O(1) 且稀疏</b>的——每 token 只读 16 行，带宽压力可控。</p>
+      <div class="cost"><b>前提</b>主机内存 + 稀疏访存</div></div>
+
+    <div class="vcard"><div class="top"><h4>② 意识到深度被浪费了</h4></div>
+      <p>机制分析发现，<b>早层大量算力花在重建静态模式</b>（「这个词通常和那个一起出现」）。这些本可以查表拿到，白白占用了深度。</p>
+      <div class="cost"><b>推论</b>卸载掉等于给推理加层</div></div>
+
+    <div class="vcard"><div class="top"><h4>③ 稀疏性成了新的扩展轴</h4></div>
+      <p>MoE 已经把「参数轴」做到了极致。要找新的扩展方向，就得看别的维度——记忆是自然的候选。</p>
+      <div class="cost"><b>结果</b>Engram 的 U 型分配定律</div></div>
+  </div>
+
+  <p>第三点值得多说一句。过去几年「怎么把模型做大」的答案一直是 MoE：总参数堆到几千亿，每 token 只激活几十亿。</p>
+  <p>但 MoE 扩展的是<b>计算容量</b>。而「这个词和那个词总一起出现」这类知识，本质上是<b>查表</b>，不是<b>计算</b>。用神经网络去模拟查表，既要参数又要算力，还容易学不准。</p>
+
+  <div class="callout blue">
+    <b>所以这是一个分工问题：</b>
+    该算的交给注意力（关系、推理、组合）；
+    该查的交给表（固定搭配、专名、模板）。
+    <b>用错工具，两边都亏。</b>
+  </div>
+</section>
+
+<!-- ============ 11 TIMELINE ============ -->
+<section id="line">
+  <div class="sec-head"><div class="sec-num">11</div><h2>时间线，以及三个争议</h2></div>
+  <p class="sec-sub">从香农到 Qwen4，八十年。</p>
+
+  <div class="tl">
+    <div class="tl-item era"><div class="tl-year">1948–2000</div><div class="tl-body">
+      <div class="tl-title">统计时代 <span class="org">香农 → n-gram LM</span><span class="chip c-found">起点</span></div>
+      <div class="tl-desc">香农用 n-gram 近似英文；此后几十年，机器翻译和语音识别的主力都是 n-gram + 平滑。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2003</div><div class="tl-body">
+      <div class="tl-title">神经网络语言模型</div>
+      <div class="tl-desc">Bengio 等人用连续向量替代离散计数，「相似词共享统计强度」——n-gram 的三个问题被一次性解决。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2016</div><div class="tl-body">
+      <div class="tl-title">fastText：字符 n-gram 进词向量</div>
+      <div class="tl-desc">用 subword 解决未登录词。这是「n-gram 进嵌入」最早的大规模实践，但对象是词向量不是语言模型。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2022.07</div><div class="tl-body">
+      <div class="tl-title">N-Grammer <span class="chip c-arch">架构</span></div>
+      <div class="tl-desc">第一次系统地把 latent n-gram 层加进 Transformer。当时没引起太多注意。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2022.09</div><div class="tl-body">
+      <div class="tl-title">Induction Head：上下文里的 n-gram</div>
+      <div class="tl-desc">证明 Transformer 会自己在上下文里做 bigram 查表，是 in-context learning 的机制基础。</div>
+    </div></div>
+
+    <div class="tl-item era"><div class="tl-year">2026.01</div><div class="tl-body">
+      <div class="tl-title">Engram：把 n-gram 理论化 <span class="org">DeepSeek</span><span class="chip c-eff">效率</span></div>
+      <div class="tl-desc">提出「条件记忆」作为新的稀疏轴，给出 MoE 与 Engram 之间的 U 型分配定律，做到 27B 规模。</div>
+    </div></div>
+
+    <div class="tl-item"><div class="tl-year">2026.12</div><div class="tl-body">
+      <div class="tl-title">Qwen4 PLE：工程化落地 <span class="chip c-long">产品</span></div>
+      <div class="tl-desc">20.5B 的表放在第 2 层，每 token 读 16 行，表放主机内存。第一个把它做进开源前沿模型的。</div>
+    </div></div>
+  </div>
+
+  <h3>三个还没定论的问题</h3>
+  <p><b>① 碰撞到底有多大影响？</b>哈希必然碰撞，但没人给出碰撞率与最终质量之间的清晰曲线。</p>
+  <p><b>② 会不会只是「用存储换算力」的短期红利？</b>如果显存继续变大、算力继续变便宜，专门的查表模块是否还划算，没有定论。</p>
+  <p><b>③ 和检索（RAG）的边界在哪？</b>Engram 是「训练时固化进表」，RAG 是「推理时外部检索」。长期看，两者可能收敛成同一件事。</p>
+</section>
+
+<!-- ============ 12 REFS ============ -->
+<section id="refs">
+  <div class="sec-head"><div class="sec-num">12</div><h2>参考</h2></div>
+
+  <h3>理论源头</h3>
+  <ol class="refs">
+    <li>Shannon, <a href="https://en.wikipedia.org/wiki/A_Mathematical_Theory_of_Communication">A Mathematical Theory of Communication</a>, 1948.（n-gram 近似英文的原始想法）</li>
+    <li>Bengio et al., <a href="https://www.jmlr.org/papers/volume3/bengio03a/bengio03a.pdf">A Neural Probabilistic Language Model</a>, 2003.</li>
+    <li>Chen &amp; Goodman, <a href="https://arxiv.org/abs/cs/0001103">An Empirical Study of Smoothing Techniques</a>, 1999.</li>
+  </ol>
+
+  <h3>架构与机制</h3>
+  <ol class="refs" start="4">
+    <li>Roy et al., <a href="https://arxiv.org/abs/2207.06366">N-Grammer: Augmenting Transformers with latent n-grams</a>, 2022.</li>
+    <li>Olsson et al., <a href="https://transformer-circuits.pub/2022/in-context-learning-and-induction-heads/index.html">In-context Learning and Induction Heads</a>, 2022.</li>
+    <li>Cheng et al., <a href="https://arxiv.org/abs/2601.07372">Conditional Memory via Scalable Lookup: A New Axis of Sparsity</a>, 2026.</li>
+    <li>vLLM Team, <a href="https://vllm-project.github.io/2026/12/04/qwen4-35b-a3b.html">Qwen4-35B-A3B on vLLM: Day-0 Support</a>, 2026-12.</li>
+    <li>Qwen Team, <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">Qwen4-35B-A3B 模型卡</a>, 2026-12.</li>
+  </ol>
+
+  <div class="srcnote">
+    <b>需要标注的地方：</b><br>
+    ① Engram 的具体机制本文只描述到架构层面，细节以原论文为准；论文中的 27B 规模是研究模型，不是 Qwen4。<br>
+    ② Qwen4 的 PLE 参数（20.5B / 1000 万条 / 每 token 16 行 / 第 2 层）来自模型卡与推理框架文档，官方技术报告未见公开。<br>
+    ③ 「第一次」之类的说法本文一律避免——N-Grammer 是更早的源头，Engram 先于 Qwen4。<br>
+    ④ 页面中的表格、条形图为<b>示意</b>，用于表达结构关系；标注具体数值的地方除外。
+  </div>
+
+  <footer>
+    <span>整理于 2026-12 · 理论综述，非官方材料</span>
+    <span>数据以原论文与模型卡为准</span>
+  </footer>
+</section>
+
+</main>
+</div>
+<button id="top" title="回到顶部">↑</button>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+
+/* ============ 01 n-gram 切分 ============ */
+var NG = ["今天","天气","真","好","，","适合","出门"];
+function renderNG(){
+  var n = parseInt($('ng-n').value, 10);
+  $('ng-n-out').textContent = n;
+
+  $('ng-seq').innerHTML = NG.map(function(t){
+    return '<span>'+t+'</span>';
+  }).join('');
+
+  var grams = [];
+  for (var i = 0; i + n <= NG.length; i++) grams.push(NG.slice(i, i+n).join(' '));
+  $('ng-list').innerHTML = grams.map(function(g){
+    return '<span class="tok" style="font-size:13px;padding:4px 10px;font-family:var(--mono)">'+g+'</span>';
+  }).join('') + '<div style="width:100%;text-align:center;font-size:12px;color:var(--muted);margin-top:8px">共 '+grams.length+' 个 '+({1:'unigram',2:'bigram',3:'trigram',4:'4-gram'}[n]||n+'-gram')+'</div>';
+}
+$('ng-n').addEventListener('input', renderNG);
+renderNG();
+
+/* ============ 02 小语料计数 ============ */
+var CORPUS = ["猫 追 狗","猫 追 猫","狗 追 猫","猫 跑 得 快","狗 跑 得 慢"];
+var cgN = 1;
+function corpusTokens(){
+  var out = [];
+  CORPUS.forEach(function(s, i){
+    var w = s.split(" ");
+    out.push(w);
+  });
+  return out;
+}
+function renderCorpus(){
+  $('cl-corpus').innerHTML = CORPUS.map(function(s, i){
+    return '<div>'+(i+1)+'. '+s.split(' ').map(function(t){
+      return '<span style="padding:1px 4px;border-radius:3px;background:rgba(31,78,121,.08)">'+t+'</span>';
+    }).join(' ')+'</div>';
+  }).join('');
+
+  var lines = corpusTokens();
+  /* 统计 */
+  var counts = {};
+  var ctxCounts = {};
+  lines.forEach(function(w){
+    for (var i = 0; i + cgN <= w.length; i++){
+      var ctx = w.slice(i, i+cgN-1).join(' ');
+      var tgt = w[i+cgN-1];
+      if (cgN === 1){ ctx = "（句首）"; tgt = w[i]; }
+      var key = ctx + " → " + tgt;
+      counts[key] = (counts[key]||0) + 1;
+    }
+  });
+
+  /* 汇总每个 context 的总数 */
+  Object.keys(counts).forEach(function(k){
+    var ctx = k.split(" → ")[0];
+    ctxCounts[ctx] = (ctxCounts[ctx]||0) + counts[k];
+  });
+
+  var rows = Object.keys(counts).sort();
+  var html = '<table class="g-table"><thead><tr><th>context</th><th>下一个词</th><th>count</th><th>P</th></tr></thead><tbody>';
+  rows.forEach(function(k){
+    var parts = k.split(" → ");
+    var p = counts[k] / ctxCounts[parts[0]];
+    html += '<tr><td>'+parts[0]+'</td><td>'+parts[1]+'</td><td>'+counts[k]+'</td>'+
+            '<td class="'+(p>=0.5?'hit':'')+'">'+p.toFixed(2)+'</td></tr>';
+  });
+  html += '</tbody></table>';
+  $('cl-table').innerHTML = html;
+
+  var seenCtx = Object.keys(ctxCounts).length;
+  $('cl-note').innerHTML = '<div class="zt">'+seenCtx+' 个不同的上文 · '+rows.length+' 个不同的搭配</div>' +
+    '<div class="zm">MAXIMUM LIKELIHOOD</div>' +
+    '每一行的 P 就是「这个搭配出现次数 ÷ 这个上文出现次数」。<b>注意：语料里没出现过的搭配，概率就是 0</b>——这就是稀疏问题。';
+}
+document.querySelectorAll('[data-cg]').forEach(function(b){
+  b.addEventListener('click', function(){
+    document.querySelectorAll('[data-cg]').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    cgN = parseInt(b.getAttribute('data-cg'), 10);
+    renderCorpus();
+  });
+});
+renderCorpus();
+
+/* ============ 03 参数爆炸 ============ */
+function fmtNum(x){
+  if (x >= 1e6){
+    var e = Math.floor(Math.log10(x));
+    var m = x / Math.pow(10, e);
+    return m.toFixed(m < 10 ? 2 : 1) + ' × 10^' + e;
+  }
+  return x.toLocaleString();
+}
+function fmtBytes(b){
+  if (b >= 1e18) return (b/1e18).toFixed(1) + ' EB';
+  if (b >= 1e15) return (b/1e15).toFixed(1) + ' PB';
+  if (b >= 1e12) return (b/1e12).toFixed(1) + ' TB';
+  if (b >= 1e9)  return (b/1e9).toFixed(1) + ' GB';
+  if (b >= 1e6)  return (b/1e6).toFixed(1) + ' MB';
+  return (b/1e3).toFixed(1) + ' KB';
+}
+function renderFlaws(){
+  var V = parseInt($('fl-v').value, 10);
+  var n = parseInt($('fl-n').value, 10);
+  $('fl-v-out').textContent = V >= 1000 ? (V/1000).toFixed(0)+'K' : V;
+  $('fl-n-out').textContent = n;
+
+  var cells = Math.pow(V, n-1) * V;      /* 上下文数 × 每种下一个词 */
+  var bytes = cells * 4;
+
+  /* 对数刻度尺 */
+  var MAXLOG = 24;
+  var pos = Math.min(1, Math.log10(cells) / MAXLOG) * 100;
+  var ticks = [0, 6, 12, 18, 24];
+  var captions = { 6:'百万', 12:'万亿', 18:'百亿亿', 24:'天文数字' };
+  var svg = '<svg viewBox="0 0 560 84" style="width:100%;max-width:560px;display:block;margin:0 auto 6px">';
+  svg += '<line x1="24" y1="46" x2="536" y2="46" stroke="#ded9cc" stroke-width="2"/>';
+  ticks.forEach(function(t){
+    var x = 24 + (t/MAXLOG) * 512;
+    svg += '<line x1="'+x.toFixed(1)+'" y1="40" x2="'+x.toFixed(1)+'" y2="52" stroke="#c8c1b0" stroke-width="1"/>';
+    svg += '<text x="'+x.toFixed(1)+'" y="68" text-anchor="middle" font-family="ui-monospace,monospace" font-size="8" fill="#9a9384">10^'+t+'</text>';
+    if (captions[t]){
+      svg += '<text x="'+x.toFixed(1)+'" y="80" text-anchor="middle" font-size="7.5" fill="#bdb6a6">'+captions[t]+'</text>';
+    }
+  });
+  var mx = 24 + pos/100*512;
+  svg += '<circle cx="'+mx.toFixed(1)+'" cy="46" r="6" fill="#b23a1e"/>';
+  svg += '<text x="'+mx.toFixed(1)+'" y="24" text-anchor="middle" font-size="9" fill="#b23a1e">这张表</text>';
+  svg += '</svg>';
+  $('fl-bars').innerHTML = svg;
+
+  $('fl-cells').textContent = fmtNum(cells);
+  $('fl-size').textContent = fmtBytes(bytes);
+}
+$('fl-v').addEventListener('input', renderFlaws);
+$('fl-n').addEventListener('input', renderFlaws);
+renderFlaws();
+
+/* ============ 05 induction head ============ */
+var IN = ["猫","追","狗","，","鸟","飞","，","猫"];
+var inTimer = null;
+function renderIn(reset){
+  if (inTimer) { clearTimeout(inTimer); inTimer = null; }
+  $('in-seq').innerHTML = IN.map(function(t, i){
+    return '<span data-i="'+i+'">'+t+'</span>';
+  }).join('');
+  if (reset){
+    $('in-note').innerHTML = '<div class="zt">等待</div><div class="zm">INDUCTION HEAD</div>' +
+      '点「跑一遍」看它如何用上下文里的 bigram 做预测。';
+  }
+}
+function runIn(){
+  renderIn(false);
+  var spans = $('in-seq').querySelectorAll('span');
+  $('in-note').innerHTML = '<div class="zt">第 1 步 · 找「猫」出现过的地方</div><div class="zm">MATCH</div>' +
+    '序列里「猫」出现在位置 1，后面跟着「追」。';
+  [0, 7].forEach(function(i){ spans[i].classList.add('ctx'); });
+
+  inTimer = setTimeout(function(){
+    $('in-note').innerHTML = '<div class="zt">第 2 步 · 看它后面跟的是什么</div><div class="zm">COPY</div>' +
+      '「猫」后面跟的是「追」——于是把「追」的表示复制到当前位置。';
+    spans[1].classList.add('pred');
+    spans.forEach(function(s, i){ if (i > 1 && i < 7) s.classList.add('dim'); });
+
+    inTimer = setTimeout(function(){
+      $('in-note').innerHTML = '<div class="zt">预测：下一个词是「追」</div><div class="zm">PREDICT</div>' +
+        '这不是从参数里回忆出来的，是<b>从当前这段上下文里现查的 bigram 表</b>。这就是 induction head。';
+      spans.forEach(function(s){ s.classList.remove('ctx','dim'); });
+      spans[7].classList.add('query');
+    }, 1500);
+  }, 1400);
+}
+$('in-run').addEventListener('click', runIn);
+renderIn(true);
+
+/* ============ 07 三种植入位置 ============ */
+var rtMode = 'a';
+function svgRoute(mode){
+  var HGT = { a: 118, b: 186, c: 216 }[mode] || 216;
+  var g = '<svg viewBox="0 0 640 '+HGT+'">';
+  g += '<defs><marker id="rta" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto">'+
+       '<path d="M0,0 L5,2.5 L0,5 z" fill="#bdb6a6"/></marker></defs>';
+
+  /* 公共：token 序列 */
+  g += '<text x="0" y="14" font-size="9" fill="#767b85">输入 token</text>';
+  for (var i=0;i<5;i++){
+    g += '<rect x="'+(4+i*34)+'" y="22" width="28" height="22" rx="4" fill="rgba(31,78,121,.14)" stroke="#b9d0e2"/>';
+  }
+
+  if (mode === 'a'){
+    g += '<rect x="200" y="18" width="150" height="30" rx="5" fill="#f0e6d2" stroke="#ded0b3"/>';
+    g += '<text x="275" y="37" text-anchor="middle" font-size="10" fill="#7a5a1c">嵌入表（含 n-gram 行）</text>';
+    g += '<text x="275" y="66" text-anchor="middle" font-size="9" fill="#9a9384">n-gram 被哈希成同一个表里的下标</text>';
+    g += '<path d="M180,33 L196,33" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#rta)"/>';
+    g += '<path d="M354,33 L380,33" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#rta)"/>';
+    g += '<rect x="384" y="18" width="120" height="30" rx="5" fill="#fffdf8" stroke="#c8c1b0"/>';
+    g += '<text x="444" y="37" text-anchor="middle" font-size="10" fill="#3d434e">第 1 层</text>';
+    g += '<text x="274" y="100" text-anchor="middle" font-size="9" fill="#b23a1e">改的是「查表本身」：词表固定，无法扩展</text>';
+  } else if (mode === 'b'){
+    g += '<rect x="176" y="62" width="130" height="28" rx="5" fill="#f0e6d2" stroke="#ded0b3"/>';
+    g += '<text x="241" y="80" text-anchor="middle" font-size="9.5" fill="#7a5a1c">n-gram 嵌入表</text>';
+    g += '<path d="M241,90 L241,112" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#rta)"/>';
+    g += '<circle cx="150" cy="122" r="11" fill="#fffdf8" stroke="#c8c1b0"/>';
+    g += '<text x="150" y="126" text-anchor="middle" font-size="11" fill="#14161b">+</text>';
+    g += '<text x="120" y="60" font-size="9" fill="#1f4e79">token 嵌入</text>';
+    g += '<path d="M120,66 L140,112" stroke="#bdb6a6" stroke-width="1.1" marker-end="url(#rta)" fill="none"/>';
+    g += '<path d="M162,122 L196,122" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#rta)"/>';
+    g += '<rect x="200" y="108" width="120" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/>';
+    g += '<text x="260" y="126" text-anchor="middle" font-size="10" fill="#3d434e">第 1 层</text>';
+    g += '<text x="250" y="170" text-anchor="middle" font-size="9" fill="#b23a1e">加在输入上：只影响第一层，后面全靠传播</text>';
+  } else {
+    g += '<rect x="176" y="120" width="130" height="28" rx="5" fill="#f0e6d2" stroke="#ded0b3"/>';
+    g += '<text x="241" y="138" text-anchor="middle" font-size="9.5" fill="#7a5a1c">n-gram 表（20B 级）</text>';
+    g += '<text x="241" y="166" text-anchor="middle" font-size="8.5" fill="#9a9384">放主机内存</text>';
+    g += '<path d="M241,118 L241,96" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#rta)"/>';
+    g += '<circle cx="241" cy="88" r="11" fill="#fffdf8" stroke="#c8c1b0"/>';
+    g += '<text x="241" y="92" text-anchor="middle" font-size="11" fill="#14161b">+</text>';
+    g += '<path d="M241,76 L241,58" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#rta)"/>';
+    /* 残差流 */
+    g += '<path d="M420,180 L420,26" stroke="#c8c1b0" stroke-width="1.6" fill="none"/>';
+    g += '<text x="430" y="100" font-size="9" fill="#767b85">残差流</text>';
+    g += '<rect x="366" y="44" width="108" height="24" rx="4" fill="rgba(178,58,30,.12)" stroke="#e6c8bd"/>';
+    g += '<text x="420" y="60" text-anchor="middle" font-size="9" fill="#b23a1e">第 2 层</text>';
+    g += '<path d="M241,54 L362,54" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#rta)"/>';
+    g += '<text x="241" y="200" text-anchor="middle" font-size="9" fill="#b23a1e">门控写入残差流：影响后面所有层</text>';
+  }
+  g += '</svg>';
+  return g;
+}
+var RT_NOTE = {
+  a: ['(a) 改进词表嵌入', 'EMBEDDING TABLE', '把 n-gram 也映射到词嵌入表里。fastText 的字符 n-gram 就是这么做的。问题是这张表在训练前就固定了大小，想加新 n-gram 就得重训。'],
+  b: ['(b) 输入层相加', 'INPUT ADDITION', '单独训练一张 n-gram 嵌入表，输出加到 token embedding 上。N-Grammer 走的是这条路。它比 (a) 灵活，但只作用于第 1 层——后面 60 层要靠信息自己传下去，会衰减。'],
+  c: ['(c) 残差流注入', 'RESIDUAL INJECTION', '在中间某一层直接把 n-gram 结果门控写入残差流。Engram 和 Qwen4 的 PLE 都是这种。好处是精准、可扩展；代价是要处理超大表，只能放主机内存。']
+};
+function renderRoute(){
+  $('rt-viz').innerHTML = svgRoute(rtMode);
+  var n = RT_NOTE[rtMode];
+  $('rt-note').innerHTML = '<div class="zt">'+n[0]+'</div><div class="zm">'+n[1]+'</div>'+n[2];
+}
+document.querySelectorAll('[data-rt]').forEach(function(b){
+  b.addEventListener('click', function(){
+    document.querySelectorAll('[data-rt]').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    rtMode = b.getAttribute('data-rt');
+    renderRoute();
+  });
+});
+renderRoute();
+
+/* ============ 09 PLE 查表示意 ============ */
+var PL = ["今天","天气","真","好","，","适合"];
+var plCur = 3;
+function hashOf(s){
+  var h = 0;
+  for (var i=0;i<s.length;i++) h = (h*31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+function renderPLE(){
+  $('pl-seq').innerHTML = PL.map(function(t, i){
+    return '<span class="'+(i===plCur?'pred':'')+'" data-i="'+i+'">'+t+'</span>';
+  }).join('');
+
+  var bi = [], tri = [];
+  if (plCur >= 1) bi.push(PL[plCur-1] + ' ' + PL[plCur]);
+  if (plCur >= 2) bi.push(PL[plCur-2] + ' ' + PL[plCur-1]);
+  if (plCur >= 2) tri.push(PL[plCur-2] + ' ' + PL[plCur-1] + ' ' + PL[plCur]);
+  if (plCur >= 3) tri.push(PL[plCur-3] + ' ' + PL[plCur-2] + ' ' + PL[plCur-1]);
+
+  function chips(arr, kind){
+    if (!arr.length) return '<span style="font-size:11.5px;color:var(--line-2)">（不够长，取不到）</span>';
+    return arr.map(function(s){
+      var idx = hashOf(s) % 10000000;
+      return '<span class="tok" style="font-size:11.5px;padding:3px 8px;font-family:var(--mono)">'+
+        s+'<span style="color:var(--line-2);margin-left:6px">#'+idx+'</span></span>';
+    }).join('');
+  }
+  $('pl-bi').innerHTML = chips(bi, 'bi');
+  $('pl-tri').innerHTML = chips(tri, 'tri');
+
+  $('pl-note').innerHTML = '<div class="zt">当前预测位置：'+PL[plCur]+'</div>' +
+    '<div class="zm">HASHED LOOKUP</div>' +
+    '把上文的 token 组合哈希成一个下标，直接去表里取对应的行。图中是示意：真实模型读 8 条 bigram + 8 条 trigram，共 16 行，' +
+    '合并成一条向量后<b>门控写入残差流</b>，再过一层短卷积。';
+}
+function bindPL(){
+  document.querySelectorAll('#pl-seq span').forEach(function(el){
+    el.addEventListener('click', function(){
+      plCur = parseInt(el.getAttribute('data-i'), 10);
+      renderPLE();
+      bindPL();
+    });
+  });
+}
+renderPLE();
+bindPL();
+
+/* ============ nav / progress ============ */
+var secs = Array.prototype.slice.call(document.querySelectorAll('section'));
+var navs = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+function onScroll(){
+  var y = window.scrollY + 130;
+  var cur = secs[0];
+  secs.forEach(function(s){ if (s.offsetTop <= y) cur = s; });
+  navs.forEach(function(a){
+    a.classList.toggle('active', a.getAttribute('href') === '#' + cur.id);
+  });
+  var doc = document.documentElement;
+  var pct = doc.scrollTop / (doc.scrollHeight - doc.clientHeight);
+  $('progress').style.width = (pct*100).toFixed(2) + '%';
+  $('top').classList.toggle('on', window.scrollY > 700);
+}
+window.addEventListener('scroll', onScroll, {passive:true});
+onScroll();
+$('top').addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+})();
+</script>
+</body>
+</html>
