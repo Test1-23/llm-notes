@@ -6,6 +6,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>注意力：一个公式，和它的十几次重构</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <style>
   :root{
     --paper:#f7f5ef;
@@ -308,6 +311,18 @@
   footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);
     display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
 
+  /* ---- formula parts ---- */
+  .fxparts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+  .fxparts button{font:inherit;font-size:11.5px;padding:3px 11px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);transition:.15s}
+  .fxparts button:hover{border-color:var(--ink-2)}
+  .fxparts button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+
+  /* ---- katex ---- */
+  .fx{white-space:normal!important;padding:10px 4px}
+  .fx .katex-display{margin:0}
+  .katex{font-size:1.02em}
+  .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
   #top{position:fixed;right:24px;bottom:24px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
     background:var(--card);color:var(--ink);cursor:pointer;font-size:14px;opacity:0;pointer-events:none;
     transition:.25s;box-shadow:0 4px 16px -8px rgba(0,0,0,.35)}
@@ -638,12 +653,15 @@
     <div class="demo-head"><span class="t">必备公式</span><span class="hint">这张纸值得记住</span></div>
     <div class="demo-body">
       <div class="fx" id="fx-main">
-        <span class="part" data-p="0">Attention(Q, K, V)</span> =
-        <span class="part" data-p="1">softmax(</span>
-        <span class="part" data-p="2"><span class="frac"><span class="num">Q K<sup>T</sup></span><span class="den">√d<sub>k</sub></span></span>)</span>
-        <span class="part" data-p="3">V</span>
+        $\text{Attention}(Q,K,V) \;=\; \operatorname{softmax}\!\left(\frac{QK^{\top}}{\sqrt{d_k}}\right)V$
       </div>
-      <p class="step-text" id="fx-note" style="text-align:center;min-height:44px"></p>
+      <div class="fxparts" id="fx-parts">
+        <button class="on" data-p="0">整体</button>
+        <button data-p="1">softmax</button>
+        <button data-p="2">QKᵀ / √d<sub>k</sub></button>
+        <button data-p="3">× V</button>
+      </div>
+      <p class="step-text" id="fx-note" style="text-align:center;min-height:44px;margin-top:10px"></p>
     </div>
     <div class="demo-foot">softmax 沿「被看的 token」这一维归一化，所以每一行权重之和为 1；这也是后面所有近似方法必须处理的问题。</div>
   </div>
@@ -1783,15 +1801,15 @@ var FX_NOTE = [
   "QKᵀ 是所有查询和所有键两两做点积，得到 n×n 的相关性矩阵；除以 √d<sub>k</sub> 是温度调节。",
   "乘 V：用注意力权重把值向量加权混合。注意 QKᵀ 是 n×n，乘 V 之后又回到 n×d。"
 ];
-document.querySelectorAll('#fx-main .part').forEach(function(el){
-  el.addEventListener('mouseenter', function(){
-    var i = parseInt(el.getAttribute('data-p'),10);
-    document.querySelectorAll('#fx-main .part').forEach(function(x){ x.classList.remove('on'); });
-    el.classList.add('on');
-    $('fx-note').textContent = FX_NOTE[i];
+document.querySelectorAll('#fx-parts button').forEach(function(b){
+  b.addEventListener('click', function(){
+    var i = parseInt(b.getAttribute('data-p'),10);
+    document.querySelectorAll('#fx-parts button').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    $('fx-note').innerHTML = FX_NOTE[i];
   });
 });
-$('fx-note').textContent = '把鼠标移到公式的任意一段上，看它在做什么。';
+$('fx-note').innerHTML = FX_NOTE[0];
 })();
 </script>
 
@@ -2191,6 +2209,18 @@ window.addEventListener('scroll', onScroll, {passive:true});
 onScroll();
 $('top').addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
 })();
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  if (!window.renderMathInElement) return;
+  renderMathInElement(document.body, {
+    delimiters: [
+      {left: "$", right: "$", display: true},
+      {left: "\\(", right: "\\)", display: false}
+    ],
+    throwOnError: false
+  });
+});
 </script>
 <button id="theme-toggle" title="切换明暗" aria-label="切换明暗">◐</button>
 <script>(function(){
