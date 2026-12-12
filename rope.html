@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<script>(function(){try{var t=localStorage.getItem("theme");if(!t)t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoPE 拆解：那个「旋转」到底转的是什么</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+  :root{
+    --paper:#f7f5ef;
+    --paper-2:#eeebe1;
+    --card:#fffdf8;
+    --ink:#14161b;
+    --ink-2:#3d434e;
+    --muted:#767b85;
+    --line:#ded9cc;
+    --line-2:#c8c1b0;
+    --accent:#b23a1e;
+    --accent-soft:#f6e6de;
+    --blue:#1f4e79;
+    --blue-soft:#e4edf4;
+    --green:#2f6b4f;
+    --green-soft:#e2efe7;
+    --gold:#8a6a1f;
+    --gold-soft:#f4edda;
+    --purple:#5c3a7a;
+    --purple-soft:#efe8f4;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+    --serif:"Songti SC","Noto Serif SC",Georgia,"Times New Roman",serif;
+    --sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:var(--sans);font-size:16px;line-height:1.8;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--blue);text-decoration:none;border-bottom:1px solid rgba(31,78,121,.25)}
+  a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  #progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:100}
+
+  .shell{display:grid;grid-template-columns:236px minmax(0,1fr);max-width:1360px;margin:0 auto}
+  aside{position:sticky;top:0;height:100vh;padding:30px 18px 24px 26px;border-right:1px solid var(--line);
+    display:flex;flex-direction:column;gap:14px}
+  .brand{font-family:var(--serif);font-size:13px;letter-spacing:.05em;color:var(--muted);line-height:1.6}
+  .brand b{display:block;color:var(--ink);font-size:16px;letter-spacing:.02em;margin-bottom:3px}
+  nav{display:flex;flex-direction:column;gap:1px;margin-top:4px;overflow-y:auto;min-height:0;
+    scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  nav a{border:0;color:var(--ink-2);font-size:12.5px;padding:4px 10px;border-radius:6px;
+    display:flex;gap:9px;align-items:baseline;transition:.16s;line-height:1.5}
+  nav a span{font-family:var(--mono);font-size:10px;color:var(--line-2);transition:.16s;flex:0 0 auto}
+  nav a:hover{background:var(--paper-2);color:var(--ink)}
+  nav a.active{background:var(--ink);color:var(--card)}
+  nav a.active span{color:#c9b9a8}
+  nav .grp{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--line-2);
+    padding:14px 10px 4px;text-transform:uppercase}
+  .side-note{margin-top:auto;flex:0 0 auto;font-size:11px;color:var(--muted);line-height:1.7;
+    border-top:1px solid var(--line);padding-top:12px}
+
+  main{padding:0 52px 130px;min-width:0}
+
+  header{padding:72px 0 44px;border-bottom:1px solid var(--line)}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--accent);margin-bottom:16px}
+  h1{font-family:var(--serif);font-weight:600;font-size:clamp(29px,4.2vw,44px);line-height:1.28;
+    margin:0 0 16px;letter-spacing:-.01em}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:16.5px;color:var(--ink-2);max-width:60ch;margin:0 0 24px;line-height:1.85}
+  .lede strong{color:var(--ink)}
+
+  section{padding:64px 0 6px;scroll-margin-top:20px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+  .sec-num{font-family:var(--mono);font-size:11.5px;color:var(--accent);letter-spacing:.1em;padding-top:5px}
+  h2{font-family:var(--serif);font-weight:600;font-size:clamp(22px,2.5vw,29px);margin:0;letter-spacing:-.005em}
+  .sec-sub{color:var(--muted);font-size:14px;max-width:66ch;margin:6px 0 26px}
+  h3{font-size:15px;font-weight:650;letter-spacing:.02em;margin:34px 0 14px;
+     display:flex;align-items:center;gap:10px}
+  h3::after{content:"";flex:1;height:1px;background:var(--line)}
+  p{margin:0 0 13px;max-width:70ch}
+  strong{color:var(--ink);font-weight:650}
+
+  .analogy{border:1px dashed var(--line-2);border-radius:10px;padding:14px 18px;margin:20px 0;
+    background:rgba(255,253,248,.65);font-size:14.2px;color:var(--ink-2);line-height:1.8}
+  .analogy .lbl{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--accent);
+    margin-bottom:5px;text-transform:uppercase}
+  .analogy p{margin:0}
+
+  .pa{display:inline-flex;align-items:baseline;gap:5px;font-family:var(--mono);font-size:10px;
+    color:var(--blue);background:var(--blue-soft);border-radius:99px;padding:1px 8px;
+    vertical-align:2px;margin-left:7px;border:0;white-space:nowrap}
+
+  .demo{background:var(--card);border:1px solid var(--line);border-radius:13px;margin:24px 0;overflow:hidden}
+  .demo-head{display:flex;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#fbf9f3,#fffdf8)}
+  .demo-head .t{font-size:13px;font-weight:650;letter-spacing:.01em}
+  .demo-head .hint{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.02em}
+  .demo-body{padding:20px 18px}
+  .demo-foot{padding:9px 18px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted);line-height:1.7}
+
+  .tokrow{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:4px 0 16px}
+  .tok{position:relative;font-family:var(--serif);font-size:17px;padding:6px 13px;border-radius:8px;
+    border:1px solid var(--line);transition:background .3s,color .2s,border-color .2s;
+    color:var(--ink);background:var(--paper);user-select:none}
+  .tok.sel{background:var(--ink);color:var(--card);border-color:var(--ink)}
+  .tok.ghost{opacity:.35;border-style:dashed}
+  .tok.cand{cursor:pointer;background:var(--card);border-color:var(--line-2)}
+  .tok.cand:hover{border-color:var(--accent);color:var(--accent)}
+  .tok.chosen{background:var(--accent);color:#fff;border-color:var(--accent);animation:pop .35s ease}
+  @keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+
+  .bars{display:grid;gap:5px;margin-top:4px}
+  .bar{display:grid;grid-template-columns:62px 1fr 58px;align-items:center;gap:9px;font-size:13px}
+  .bar .lab{text-align:right;color:var(--ink-2);font-family:var(--serif);font-size:14px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar .track{display:block;height:15px;background:var(--paper-2);border-radius:3px;overflow:hidden}
+  .bar .fill{display:block;height:100%;border-radius:3px;animation:grow .45s cubic-bezier(.2,.8,.3,1)}
+  @keyframes grow{from{width:0}}
+  .bar .val{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-align:right;white-space:nowrap}
+
+  .ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);
+    margin:0 0 14px;padding:9px 12px;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+  .ctl label{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--muted);min-width:56px}
+  .ctl input[type=range]{flex:1;min-width:110px;accent-color:var(--accent);height:3px}
+  .ctl .out{font-family:var(--mono);font-size:11.5px;color:var(--accent);min-width:52px;text-align:right}
+  .segbtns{display:flex;gap:5px;flex-wrap:wrap}
+  .segbtns button{font:inherit;font-size:11.5px;padding:3px 10px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);transition:.15s}
+  .segbtns button:hover{border-color:var(--ink-2)}
+  .segbtns button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:14px 0 4px}
+  .stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .stat .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;color:var(--muted);margin-bottom:3px}
+  .stat .v{font-family:var(--mono);font-size:16px;color:var(--ink);font-weight:600;letter-spacing:-.02em}
+  .stat .v small{font-size:10px;color:var(--muted);font-weight:400;margin-left:2px}
+  .stat.hi .v{color:var(--accent)}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:12px;margin:16px 0 6px}
+  .vcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 15px 12px;
+    display:flex;flex-direction:column;gap:6px;transition:.2s}
+  .vcard:hover{border-color:var(--line-2);transform:translateY(-2px);box-shadow:0 8px 22px -16px rgba(0,0,0,.4)}
+  .vcard .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .vcard h4{margin:0;font-size:14.5px;font-weight:650;line-height:1.4}
+  .vcard .yr{font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap;padding-top:3px}
+  .vcard .org{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.02em}
+  .vcard p{font-size:13px;color:var(--ink-2);margin:0;line-height:1.72}
+  .vcard .cost{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;margin-top:auto}
+  .vcard .cost b{color:var(--accent);font-weight:600;font-family:var(--mono);font-size:9.5px;
+    letter-spacing:.06em;margin-right:5px}
+
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);margin:16px 0}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;min-width:640px}
+  thead th{text-align:left;font-family:var(--mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;
+    color:var(--muted);font-weight:500;padding:10px 13px;border-bottom:1px solid var(--line);background:var(--paper-2)}
+  tbody td{padding:9px 13px;border-bottom:1px solid rgba(0,0,0,.045);vertical-align:middle;color:var(--ink-2)}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:rgba(0,0,0,.015)}
+  td.name{color:var(--ink);font-weight:600;white-space:nowrap}
+  td.mono{font-family:var(--mono);font-size:11px;white-space:nowrap}
+
+  .tl{position:relative;margin:14px 0 0}
+  .tl::before{content:"";position:absolute;left:78px;top:10px;bottom:10px;width:1px;background:var(--line-2)}
+  .tl-item{display:grid;grid-template-columns:78px 1fr;padding-bottom:14px;position:relative}
+  .tl-year{font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:right;padding:10px 20px 0 0}
+  .tl-body{position:relative;margin-left:22px;background:var(--card);border:1px solid var(--line);
+    border-radius:8px;padding:10px 14px;transition:.2s}
+  .tl-body::before{content:"";position:absolute;left:-28px;top:15px;width:8px;height:8px;border-radius:50%;
+    background:var(--paper);border:2px solid var(--line-2);transition:.2s}
+  .tl-item:hover .tl-body{border-color:var(--line-2);transform:translateX(2px)}
+  .tl-item:hover .tl-body::before{border-color:var(--accent);background:var(--accent)}
+  .tl-title{font-weight:650;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+  .tl-title .org{font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400}
+  .tl-desc{font-size:12.8px;color:var(--ink-2);margin-top:2px;line-height:1.65}
+  .tl-item.era .tl-body{background:var(--accent-soft);border-color:#e6c8bd}
+
+  .chip{display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;
+    padding:1px 7px;border-radius:99px;line-height:1.7}
+  .c-found{background:#f0e6d2;color:#7a5a1c}
+  .c-arch{background:#ece4f2;color:#5c3a7a}
+  .c-scale{background:#e3ecf5;color:#1f4e79}
+  .c-eff{background:#e0efe6;color:#2f6b4f}
+
+  ul.clean{list-style:none;padding:0;margin:14px 0}
+  ul.clean li{position:relative;padding:0 0 12px 22px;font-size:14px;color:var(--ink-2);line-height:1.8}
+  ul.clean li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;
+    background:var(--accent);opacity:.65}
+  ul.clean li b{color:var(--ink)}
+
+  .callout{border-left:3px solid var(--accent);background:linear-gradient(90deg,var(--accent-soft),transparent 88%);
+    padding:13px 18px;border-radius:0 8px 8px 0;margin:22px 0;font-size:14px;color:var(--ink-2);line-height:1.85}
+  .callout b{color:var(--ink)}
+  .callout code{font-family:var(--mono);font-size:.92em;background:rgba(0,0,0,.05);padding:1px 5px;border-radius:3px}
+  .callout.blue{border-color:var(--blue);background:linear-gradient(90deg,var(--blue-soft),transparent 88%)}
+  .callout.green{border-color:var(--green);background:linear-gradient(90deg,var(--green-soft),transparent 88%)}
+
+  figure{margin:22px 0;text-align:center}
+  figure svg{max-width:100%;height:auto}
+  figcaption{font-size:12px;color:var(--muted);margin-top:8px;font-family:var(--mono);letter-spacing:.02em}
+
+  .hm{display:grid;gap:1.5px;width:max-content}
+  .hm i{width:18px;height:18px;border-radius:2px;display:block;background:#f1eee5;
+    transition:background .25s,transform .2s}
+  .hm i.on{background:rgba(178,58,30,.72)}
+  .hm i.diag{outline:1.5px solid var(--ink);outline-offset:-1.5px}
+
+  /* ---- inline mini panel ---- */
+  .mini{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px 16px;margin:20px 0}
+  .mini .mt{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--accent);margin-bottom:10px;text-transform:uppercase}
+
+  /* ---- position demos ---- */
+  .pm-wrap{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .pm-grid{display:grid;gap:2px;width:max-content}
+  .pm-grid .cell{width:26px;height:26px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:8px;color:rgba(255,255,255,.85);transition:background .25s}
+  .pm-axis{display:grid;gap:2px;width:max-content}
+  .pm-axis span{height:26px;display:flex;align-items:center;font-family:var(--serif);font-size:12px;color:var(--muted)}
+  .pm-corner{width:26px;height:26px}
+
+  .poscmp{display:grid;grid-template-columns:1fr 1px 1fr;gap:20px;align-items:start}
+  .poscol{min-width:0}
+  .posh{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--muted)}
+  .posdiv{background:var(--line);width:1px;height:100%}
+  .posq{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.02em}
+  .posverdict{margin-top:18px;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.75}
+  .posverdict.same{background:rgba(178,58,30,.07);border:1px solid rgba(178,58,30,.25);color:#8f2d16}
+  .posverdict.diff{background:rgba(47,107,79,.07);border:1px solid rgba(47,107,79,.25);color:#2f6b4f}
+  .poscmp .bar{grid-template-columns:26px 1fr 44px}
+  .poscmp .bar .lab{font-size:13px}
+  .posviz{text-align:center}
+  #rp-ladder svg{max-width:660px}
+  .posviz svg{width:100%;max-width:560px;height:auto;display:block;margin:0 auto}
+
+  /* ---- ffn strip ---- */
+  .ffnstrip{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;margin:20px 0}
+  .ffnstrip .fsb{flex:1 1 120px;background:var(--card);border:1px solid var(--line);border-radius:9px;
+    padding:12px 14px;text-align:center}
+  .ffnstrip .fsb.wide{flex:1.4 1 170px;background:var(--green-soft);border-color:#b3d6c2}
+  .ffnstrip .fsb b{display:block;font-family:var(--serif);font-size:22px;color:var(--ink);line-height:1.2}
+  .ffnstrip .fsb.wide b{color:var(--green)}
+  .ffnstrip .fsb span{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .ffnstrip .fsa{align-self:center;font-size:15px;color:var(--line-2);white-space:nowrap;padding:0 2px}
+
+  /* ---- block legend & stepper ---- */
+  .legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:16px;font-size:11.5px;color:var(--muted)}
+  .legend .li{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .legend .sw{width:15px;height:10px;border-radius:2px;border:1px solid;display:inline-block}
+  .legend .ln{width:20px;display:inline-block}
+
+
+  .stepctl{display:flex;align-items:center;gap:7px;margin-top:14px;flex-wrap:wrap}
+  .stepctl button{font:inherit;font-size:12px;padding:4px 12px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);transition:.15s;line-height:1.6}
+  .stepctl button:hover{border-color:var(--ink-2);color:var(--ink)}
+  .stepctl .cnt{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-left:2px}
+  .stepctl .tip{font-size:11.5px;color:var(--muted);margin-left:6px}
+
+
+  .zone-note .zidx{font-family:var(--mono);font-size:9.5px;color:var(--line-2);margin-left:auto;white-space:nowrap}
+  .zone-note p{margin:6px 0 0;font-size:12.8px;line-height:1.85}
+  .zfig{background:var(--paper);border:1px solid var(--line);border-radius:8px;
+    padding:10px 12px 8px;margin:12px 0 10px;text-align:center}
+  .zfig svg{width:100%;height:auto;display:block;margin:0 auto}
+
+  /* ---- block diagram ---- */
+  .blockwrap{display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:center}
+  .zone{cursor:pointer;transition:.18s}
+  .zone:hover rect,.zone:hover circle{filter:brightness(.96)}
+  .zone.on rect,.zone.on circle{stroke:var(--accent);stroke-width:2}
+  .zone-note{border:1px solid var(--line);border-radius:9px;padding:13px 15px;background:var(--paper);
+    min-height:118px;font-size:13px;color:var(--ink-2);line-height:1.8}
+  .zone-note .zt{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+    font-weight:650;color:var(--ink);font-size:13.5px;margin-bottom:5px}
+  .zone-note .zm{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.04em;margin-bottom:6px}
+
+  /* ---- evo toggle ---- */
+  .evo{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .evocol{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .evocol h4{margin:0 0 4px;font-size:13px}
+  .evocol .sub{font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:12px}
+  .evorow{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 0;
+    border-bottom:1px dashed rgba(0,0,0,.06)}
+  .evorow:last-child{border-bottom:0}
+  .evorow .k{color:var(--muted);font-family:var(--mono);font-size:10px}
+  .evorow .v{color:var(--ink);font-weight:600}
+  .evorow .v.old{color:#8a6a1f}
+  .evorow .v.new{color:var(--green)}
+
+  /* ---- sampler ---- */
+  .samp-row{display:grid;grid-template-columns:60px 1fr 52px 44px;align-items:center;gap:9px;
+    font-size:12.5px;padding:3px 0;transition:opacity .2s}
+  .samp-row .tk{font-family:var(--serif);font-size:14px;text-align:right;color:var(--ink)}
+  .samp-row .tr{display:block;height:14px;background:var(--paper-2);border-radius:3px;overflow:hidden}
+  .samp-row .fl{display:block;height:100%;border-radius:3px;background:var(--accent);
+    animation:grow .35s cubic-bezier(.2,.8,.3,1)}
+  .samp-row .pc{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:right}
+  .samp-row .mark{font-family:var(--mono);font-size:9px;text-align:center;color:var(--line-2)}
+  .samp-row.cut{opacity:.32}
+  .samp-row.cut .fl{background:var(--line-2)}
+  .samp-row.picked .fl{background:var(--green)}
+  .samp-row.picked .tk{color:var(--green)}
+
+  /* ---- prefill/decode ---- */
+  .pd-row{display:flex;gap:5px;flex-wrap:wrap;margin:14px 0;align-items:center}
+  .pd-cell{width:34px;height:34px;border-radius:5px;border:1px solid var(--line);background:var(--paper);
+    display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:13px;
+    transition:background .25s,border-color .25s,transform .25s}
+  .pd-cell.prompt{background:var(--blue-soft);border-color:#b9d0e2}
+  .pd-cell.active{background:var(--accent);color:#fff;border-color:var(--accent);transform:translateY(-2px)}
+  .pd-cell.done{background:#efe9dc;border-color:var(--line-2)}
+  .pd-cell.new{background:var(--green-soft);border-color:#a9cdb9;color:var(--green)}
+
+  .refs{columns:2;column-gap:34px;font-size:12.3px;color:var(--ink-2);margin-top:6px}
+  .refs li{break-inside:avoid;margin-bottom:8px;line-height:1.55}
+  @media(max-width:760px){.refs{columns:1}}
+
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+
+  #rp-score .bar{grid-template-columns:96px 1fr 56px}
+  #rp-score .bar .lab{overflow:visible;text-overflow:clip}
+
+  /* ---- katex ---- */
+  .fx{white-space:normal!important;padding:10px 4px}
+  .fx .katex-display{margin:0}
+  .katex{font-size:1.02em}
+  .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
+  #top{position:fixed;right:24px;bottom:24px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);cursor:pointer;font-size:14px;opacity:0;pointer-events:none;
+    transition:.25s;box-shadow:0 4px 16px -8px rgba(0,0,0,.35)}
+  #top.on{opacity:1;pointer-events:auto}
+
+  @media(max-width:960px){
+    .shell{grid-template-columns:1fr}
+    aside{position:sticky;top:0;height:auto;z-index:20;background:rgba(247,245,239,.95);
+      backdrop-filter:blur(10px);border-right:0;border-bottom:1px solid var(--line);
+      padding:10px 16px;flex-direction:row;align-items:center;gap:14px;overflow-x:auto}
+    .brand,.side-note{display:none}
+    nav{flex-direction:row;gap:3px;margin:0;overflow:visible}
+    nav .grp{display:none}
+    nav a{white-space:nowrap;font-size:12px;padding:4px 8px}
+    nav a span{display:none}
+    main{padding:0 18px 90px}
+    header{padding:40px 0 28px}
+    .blockwrap,.evo{grid-template-columns:1fr}
+    .tl::before{left:54px}
+    .tl-item{grid-template-columns:54px 1fr}
+    .tl-year{font-size:10px;padding-right:12px}
+    .tl-body{margin-left:16px}
+    .tl-body::before{left:-22px}
+  }
+  @media print{
+    aside,#progress,#top{display:none}
+    .shell{display:block}
+    main{padding:0}
+    .demo,.vcard,.tl-body{break-inside:avoid}
+  }
+</style>
+<style>
+  /* ---- page-specific ---- */
+  .vec{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+  .vec .v{font-family:var(--mono);font-size:12.5px;padding:5px 9px;border-radius:5px;
+    border:1px solid var(--line);background:var(--card);min-width:62px;text-align:center;transition:.2s}
+  .vec .v.p0{background:rgba(178,58,30,.12);border-color:#e6c8bd}
+  .vec .v.p1{background:rgba(47,107,79,.12);border-color:#b3d6c2}
+  .vec .v small{display:block;font-size:9px;color:var(--muted);margin-top:2px}
+
+  .ptable{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
+  .ptable th{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:var(--muted);
+    text-transform:uppercase;font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+  .ptable td{padding:7px 8px;border-bottom:1px solid rgba(0,0,0,.05);font-family:var(--mono);font-size:12px}
+  .ptable td.k{font-family:var(--sans);color:var(--ink);font-weight:600}
+  .ptable tr:last-child td{border-bottom:0}
+
+  .mtx{display:grid;gap:3px;width:max-content;margin:0 auto}
+  .mtx .c{width:38px;height:34px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:9.5px;color:rgba(255,255,255,.92)}
+  .mtx .lbl{width:38px;height:34px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:9px;color:var(--muted)}
+
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:760px){.two{grid-template-columns:1fr}}
+
+  .plane{text-align:center}
+  .plane svg{width:100%;max-width:220px;height:auto}
+  .plane .cap{font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-top:4px}
+
+  .myth{border-left:3px solid var(--line-2);padding:2px 0 2px 16px;margin:18px 0}
+  .myth .q{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--accent);margin-bottom:4px}
+  .myth .a{font-size:14px;color:var(--ink-2)}
+  .myth .a b{color:var(--ink)}
+</style>
+
+<style id="dark-theme">
+  /* ===== 暗色主题 ===== */
+  html[data-theme="dark"]{
+    --paper:#16140f;
+    --paper-2:#1e1b15;
+    --card:#211e17;
+    --ink:#ebe5d8;
+    --ink-2:#c6bfb0;
+    --muted:#8d8577;
+    --line:#332e25;
+    --line-2:#4a4436;
+    --accent:#e07a50;
+    --accent-soft:#2f1d15;
+    --blue:#78b0d6;
+    --blue-soft:#16232c;
+    --green:#74bd97;
+    --green-soft:#14241b;
+    --gold:#cfa950;
+    --gold-soft:#2a2314;
+    --purple:#b493d4;
+    --purple-soft:#221a2c;
+    color-scheme: dark;
+  }
+  html[data-theme="dark"] body{
+    background-image:radial-gradient(rgba(255,255,255,.022) 1px,transparent 1px);
+  }
+  html[data-theme="dark"] a{color:var(--blue);border-bottom-color:rgba(120,176,214,.28)}
+  html[data-theme="dark"] a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+
+  /* 局部硬编码色 */
+  html[data-theme="dark"] nav a.active span{color:#6b6152}
+  html[data-theme="dark"] .demo-head{background:linear-gradient(180deg,#27231b,#211e17)}
+  html[data-theme="dark"] tbody tr:hover td{background:rgba(255,255,255,.028)}
+  html[data-theme="dark"] .c-found{background:#332b18;color:#d3ad55}
+  html[data-theme="dark"] .c-arch{background:#2a2033;color:#b493d4}
+  html[data-theme="dark"] .c-scale{background:#17242d;color:#78b0d6}
+  html[data-theme="dark"] .c-eff{background:#15261c;color:#74bd97}
+  html[data-theme="dark"] .c-long{background:#15261c;color:#74bd97}
+  html[data-theme="dark"] .c-sys{background:#2f1d15;color:#e07a50}
+  html[data-theme="dark"] .hm i{background:#262119}
+  html[data-theme="dark"] .posverdict.same{background:rgba(224,122,80,.08);border-color:rgba(224,122,80,.28);color:#e8a184}
+  html[data-theme="dark"] .posverdict.diff{background:rgba(116,189,151,.08);border-color:rgba(116,189,151,.28);color:#8fd0ac}
+  html[data-theme="dark"] .evorow .v.old{color:#cfa950}
+  html[data-theme="dark"] .evorow .v.new{color:#74bd97}
+  html[data-theme="dark"] .toc a{color:var(--ink-2)}
+  html[data-theme="dark"] aside{background:rgba(22,20,15,.96)}
+  html[data-theme="dark"] ::selection{background:rgba(224,122,80,.28);color:#fff}
+
+  /* SVG 内的硬编码颜色（浅色表面 → 深色） */
+  html[data-theme="dark"] svg [fill="#fffdf8"]{fill:#211e17}
+  html[data-theme="dark"] svg [fill="#f7f5ef"],
+  html[data-theme="dark"] svg [fill="#f6f4ee"]{fill:#16140f}
+  html[data-theme="dark"] svg [fill="#f1eee5"],
+  html[data-theme="dark"] svg [fill="#f4f1e8"],
+  html[data-theme="dark"] svg [fill="#efece3"],
+  html[data-theme="dark"] svg [fill="#eeebe1"],
+  html[data-theme="dark"] svg [fill="#f6f3ea"],
+  html[data-theme="dark"] svg [fill="#e8e4da"],
+  html[data-theme="dark"] svg [fill="#f0ece2"],
+  html[data-theme="dark"] svg [fill="#fbf9f3"]{fill:#262119}
+  html[data-theme="dark"] svg [fill="#f6e6de"],
+  html[data-theme="dark"] svg [fill="#f3e3dc"]{fill:#33221a}
+  html[data-theme="dark"] svg [fill="#e4edf4"],
+  html[data-theme="dark"] svg [fill="#e2ebf3"]{fill:#17262f}
+  html[data-theme="dark"] svg [fill="#e2efe7"],
+  html[data-theme="dark"] svg [fill="#e0efe6"]{fill:#152720}
+  html[data-theme="dark"] svg [fill="#efe8f4"],
+  html[data-theme="dark"] svg [fill="#ece4f2"]{fill:#241a2e}
+  html[data-theme="dark"] svg [fill="#f0e6d2"]{fill:#2e2718}
+  html[data-theme="dark"] svg [fill="#fff"]{fill:#ebe5d8}
+
+  /* 描边 */
+  html[data-theme="dark"] svg [stroke="#c8c1b0"],
+  html[data-theme="dark"] svg [stroke="#c9c2b2"]{stroke:#4a4436}
+  html[data-theme="dark"] svg [stroke="#bdb6a6"]{stroke:#443e33}
+  html[data-theme="dark"] svg [stroke="#ded9cc"],
+  html[data-theme="dark"] svg [stroke="#ddd8cc"]{stroke:#332e25}
+  html[data-theme="dark"] svg [stroke="#e4dfd2"],
+  html[data-theme="dark"] svg [stroke="#efece3"],
+  html[data-theme="dark"] svg [stroke="#eee9dd"],
+  html[data-theme="dark"] svg [stroke="#e0e9dd"]{stroke:#2b271f}
+  html[data-theme="dark"] svg [stroke="#e6c8bd"]{stroke:#4a2e22}
+  html[data-theme="dark"] svg [stroke="#ded0b3"]{stroke:#3d3423}
+  html[data-theme="dark"] svg [stroke="#b9d0e2"]{stroke:#2b3f4d}
+  html[data-theme="dark"] svg [stroke="#b3d6c2"]{stroke:#2c4a3a}
+  html[data-theme="dark"] svg [stroke="#c9dcd2"]{stroke:#2f4a3c}
+
+  /* SVG 文字 */
+  html[data-theme="dark"] svg [fill="#14161b"],
+  html[data-theme="dark"] svg [fill="#15171c"]{fill:#ebe5d8}
+  html[data-theme="dark"] svg [fill="#3d434e"],
+  html[data-theme="dark"] svg [fill="#3c414b"],
+  html[data-theme="dark"] svg [fill="#374151"]{fill:#c6bfb0}
+  html[data-theme="dark"] svg [fill="#767b85"],
+  html[data-theme="dark"] svg [fill="#71767f"],
+  html[data-theme="dark"] svg [fill="#9a9384"],
+  html[data-theme="dark"] svg [fill="#8a8578"],
+  html[data-theme="dark"] svg [fill="#c8c1b0"],
+  html[data-theme="dark"] svg [fill="#c9b9a8"]{fill:#8d8577}
+  html[data-theme="dark"] svg [fill="#b23a1e"],
+  html[data-theme="dark"] svg [fill="#8f2d16"],
+  html[data-theme="dark"] svg [fill="#9c3a22"],
+  html[data-theme="dark"] svg [fill="#a2604a"]{fill:#e07a50}
+  html[data-theme="dark"] svg [fill="#1f4e79"],
+  html[data-theme="dark"] svg [fill="#5a7d9e"]{fill:#78b0d6}
+  html[data-theme="dark"] svg [fill="#2f6b4f"],
+  html[data-theme="dark"] svg [fill="#4d8a6b"],
+  html[data-theme="dark"] svg [fill="#7fa394"]{fill:#74bd97}
+  html[data-theme="dark"] svg [fill="#5c3a7a"]{fill:#b493d4}
+  html[data-theme="dark"] svg [fill="#8a6a1f"],
+  html[data-theme="dark"] svg [fill="#7a5a1c"]{fill:#cfa950}
+  html[data-theme="dark"] svg [fill="#c08a72"],
+  html[data-theme="dark"] svg [fill="#a08b80"]{fill:#cf9d85}
+
+  /* 主题切换按钮 */
+  #theme-toggle{
+    position:fixed;left:24px;bottom:24px;width:38px;height:38px;border-radius:50%;
+    border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;
+    font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;
+    z-index:60;transition:.2s;box-shadow:0 4px 16px -8px rgba(0,0,0,.35);padding:0
+  }
+  #theme-toggle:hover{border-color:var(--ink-2);transform:translateY(-1px)}
+
+  /* 浅色半透明背景的修正 */
+  html[data-theme="dark"] .analogy{background:rgba(255,255,255,.035)}
+  html[data-theme="dark"] .pd-cell{background:#1e1b15;border-color:#332e25}
+  html[data-theme="dark"] .pd-cell.done{background:#2a251d;border-color:#3a342a}
+  html[data-theme="dark"] .hm i{background:#262119}
+  html[data-theme="dark"] .pm-grid .cell{color:rgba(255,255,255,.9)}
+  html[data-theme="dark"] .meta{color:#6f6858}
+  html[data-theme="dark"] .srcnote{color:#8d8577}
+  html[data-theme="dark"] .posq{color:#7d7668}
+  html[data-theme="dark"] .mx i.masked{background:#262119!important}
+  html[data-theme="dark"] .qa-grid i{background:#262119}
+  html[data-theme="dark"] .g-table td.miss{color:#4a4436}
+  html[data-theme="dark"] .demo{background:var(--card)}
+  html[data-theme="dark"] input[type=range]{accent-color:var(--accent)}
+  html[data-theme="dark"] #tk-input{background:var(--paper)!important;color:var(--ink)!important}
+  html[data-theme="dark"] .zfig{background:var(--paper)}
+  html[data-theme="dark"] .minidemo{background:var(--paper)}
+  html[data-theme="dark"] .mini{background:var(--card)}
+  html[data-theme="dark"] .tvcol{background:var(--card)}
+  html[data-theme="dark"] .evocol{background:var(--paper)}
+  html[data-theme="dark"] .route{background:var(--card)}
+  html[data-theme="dark"] .legend .pick.on{background:var(--ink);color:var(--paper)}
+  html[data-theme="dark"] .step.on{border-bottom-color:var(--accent)}
+  html[data-theme="dark"] .headcard{background:var(--paper)}
+  html[data-theme="dark"] .zone-note{background:var(--paper)}
+  html[data-theme="dark"] .stat{background:var(--paper)}
+  html[data-theme="dark"] .tok{background:var(--paper)}
+  html[data-theme="dark"] .tok.cand{background:var(--card)}
+  html[data-theme="dark"] .tok.sel{background:var(--ink);color:var(--paper)}
+  html[data-theme="dark"] .lay{color:#14161b}
+
+  /* 选中态：暗色下改成暖色描边，避免大面积亮块 */
+  html[data-theme="dark"] nav a.active{background:rgba(224,122,80,.15);color:var(--accent)}
+  html[data-theme="dark"] nav a.active span{color:rgba(224,122,80,.65)}
+  html[data-theme="dark"] .segbtns button.on,
+  html[data-theme="dark"] .filters button.on{background:rgba(224,122,80,.15);color:var(--accent);border-color:rgba(224,122,80,.45)}
+  html[data-theme="dark"] .step.on{color:var(--accent)}
+  html[data-theme="dark"] .legend .pick.on{background:rgba(224,122,80,.15);color:var(--accent);border-color:rgba(224,122,80,.45)}
+  html[data-theme="dark"] .headcard.on{border-color:rgba(224,122,80,.5);box-shadow:0 0 0 3px rgba(224,122,80,.1)}
+  html[data-theme="dark"] .tok.sel{background:var(--accent);color:#1a0d06;border-color:var(--accent)}
+  html[data-theme="dark"] .tok.chosen{background:var(--accent);color:#1a0d06}
+  html[data-theme="dark"] .pd-cell.active{background:var(--accent);color:#1a0d06}
+  html[data-theme="dark"] aside{background:transparent}
+  @media(max-width:960px){ html[data-theme="dark"] aside{background:rgba(22,20,15,.95)} }
+  html[data-theme="dark"] #toc a:hover{background:rgba(255,255,255,.04)}
+
+  html[data-theme="dark"] .tok.sel{background:var(--accent)!important;color:#1a0d06!important;border-color:var(--accent)!important}
+  html[data-theme="dark"] .tok.chosen{background:var(--accent)!important;color:#1a0d06!important}
+  html[data-theme="dark"] .headcard .hn{color:var(--muted)}
+  @media print{#theme-toggle{display:none}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div class="shell">
+
+<aside>
+  <div class="brand">
+    <b>RoPE 拆解</b>
+    那个「旋转」<br>到底转的是什么
+  </div>
+  <nav id="toc">
+    <div class="grp">定位</div>
+    <a href="#flow"><span>01</span>先看数据流</a>
+    <a href="#hand"><span>02</span>手算一遍</a>
+    <div class="grp">机制</div>
+    <a href="#matrix"><span>03</span>旋转矩阵长什么样</a>
+    <a href="#plane"><span>04</span>平面从哪来</a>
+    <a href="#why"><span>05</span>凭什么不搞乱语义</a>
+    <a href="#dot"><span>06</span>点积里只剩差</a>
+    <div class="grp">直觉</div>
+    <a href="#freq"><span>07</span>频率阶梯</a>
+    <a href="#myth"><span>08</span>两个误解</a>
+    <a href="#sum"><span>09</span>一分钟总结</a>
+  </nav>
+  <div class="side-note">
+    9 节 · 4 个交互演示<br>
+    d=4 手算示例
+  </div>
+</aside>
+
+<main>
+
+<header>
+  <div class="kicker">机制拆解 · 位置编码</div>
+  <h1>RoPE：<br>那个「旋转」<em>到底转的是什么</em></h1>
+  <p class="lede">
+    几乎每篇讲 RoPE 的文章都会说「把 q、k 按位置旋转一下」——然后就跳过去了。
+    可是转的是向量还是矩阵？高维空间里绕哪个平面转？旋转之后语义还在原处吗？
+    这一篇不打算略过任何一步，而是<b>用一个 4 维向量把全过程手算出来</b>。
+  </p>
+  <p class="lede" style="font-size:14.5px;color:var(--muted);margin-top:-6px">
+    前置：<a href="transformer-decoder.html#position">位置编码：一个被低估的难题</a>
+  </p>
+</header>
+
+<!-- ============ 01 FLOW ============ -->
+<section id="flow">
+  <div class="sec-head"><div class="sec-num">01</div><h2>先看数据流：转的是向量，不是矩阵</h2></div>
+  <p class="sec-sub">这是第一个必须先钉死的问题。答案很干脆：作用在 q、k 向量上，而且是在投影之后。</p>
+
+  <p>一个 token 在第 L 层经历的顺序是这样的：</p>
+
+  <div class="demo">
+    <div class="demo-body" style="padding:18px">
+      <div class="posviz">
+        <svg viewBox="0 0 640 130" style="max-width:660px">
+          <defs>
+            <marker id="fa" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto">
+              <path d="M0,0 L5,2.5 L0,5 z" fill="#bdb6a6"/>
+            </marker>
+          </defs>
+          <g font-family="ui-monospace,monospace" font-size="10" fill="#3d434e">
+            <rect x="4" y="44" width="72" height="30" rx="5" fill="rgba(31,78,121,.14)" stroke="#b9d0e2"/>
+            <text x="40" y="63" text-anchor="middle" fill="#1f4e79">x（位置 m）</text>
+
+            <path d="M80,59 L104,59" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#fa)"/>
+
+            <rect x="108" y="44" width="96" height="30" rx="5" fill="#fffdf8" stroke="#c8c1b0"/>
+            <text x="156" y="63" text-anchor="middle">× W_Q</text>
+
+            <path d="M208,59 L232,59" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#fa)"/>
+
+            <rect x="236" y="44" width="86" height="30" rx="5" fill="#fffdf8" stroke="#c8c1b0"/>
+            <text x="279" y="63" text-anchor="middle">QK-Norm</text>
+
+            <path d="M326,59 L350,59" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#fa)"/>
+
+            <rect x="354" y="38" width="120" height="42" rx="6" fill="rgba(178,58,30,.14)" stroke="#e6c8bd"/>
+            <text x="414" y="56" text-anchor="middle" fill="#b23a1e">RoPE(m)</text>
+            <text x="414" y="71" text-anchor="middle" font-size="8.5" fill="#a2604a">只这里用位置</text>
+
+            <path d="M478,59 L502,59" stroke="#bdb6a6" stroke-width="1.2" marker-end="url(#fa)"/>
+
+            <rect x="506" y="44" width="120" height="30" rx="5" fill="#e2efe7" stroke="#b3d6c2"/>
+            <text x="566" y="63" text-anchor="middle" fill="#2f6b4f">q·k / √d</text>
+          </g>
+          <text x="4" y="106" font-size="9" fill="#767b85">W_Q、W_K 与位置无关，所有位置共用；只有 RoPE 这一步用到 m。</text>
+        </svg>
+      </div>
+    </div>
+    <div class="demo-foot">
+      k 走的是同一条链（× W_K），只是用它的位置 n。v 不参与旋转——位置只影响「谁该看谁」，不影响「看到了什么」。
+    </div>
+  </div>
+
+  <div class="callout">
+    <b>关于「是不是转矩阵」：</b>数学上可以等价地说「位置 m 的等效投影是 <code>R_m · W_Q</code>」。
+    但实现上没人真的去转矩阵——转 <code>d×d_k</code> 的矩阵要几万次乘加，转一个 <code>d_k</code> 维向量只要几十次。
+    <b>转向量是省下来的那一步。</b>
+  </div>
+</section>
+
+<!-- ============ 02 HAND ============ -->
+<section id="hand">
+  <div class="sec-head"><div class="sec-num">02</div><h2>手算一遍：4 维向量，两对维度</h2></div>
+  <p class="sec-sub">把 d 缩到 4，所有数字都能摆在桌上。拖动位置，看它怎么变。</p>
+
+  <p>设 <code>d_k = 4</code>，base = 10000，那么只有两对维度，各自的频率是：</p>
+
+  <div class="demo" style="margin:16px 0">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx">$$\theta_i = \text{base}^{-2i/d_k},\qquad \theta_0 = 10000^{0} = 1,\qquad \theta_1 = 10000^{-2/4} = 0.01$$</div>
+      <p class="step-text" style="text-align:center;margin:6px 0 0">
+        第 0 对每前进一个位置转 1 弧度（约 57°），第 1 对每步只转 0.01 弧度——<b>差一百倍</b>。
+      </p>
+    </div>
+  </div>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 位置 m 上的 q 被转成什么样</span><span class="hint">拖动位置</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>位置 m</label>
+        <input type="range" id="hd-m" min="0" max="20" step="1" value="3">
+        <span class="out" id="hd-m-out">3</span>
+      </div>
+
+      <div class="two" style="margin:16px 0 6px">
+        <div class="plane">
+          <div id="pl0"></div>
+          <div class="cap">第 0 对 · θ = 1</div>
+        </div>
+        <div class="plane">
+          <div id="pl1"></div>
+          <div class="cap">第 1 对 · θ = 0.01</div>
+        </div>
+      </div>
+
+      <div style="font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--muted);
+        margin:18px 0 6px">原始 q = [1.00, 0.00, 1.00, 0.00]</div>
+      <div class="vec" id="hd-before"></div>
+
+      <div style="font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--muted);
+        margin:16px 0 6px">旋转后</div>
+      <div class="vec" id="hd-after"></div>
+
+      <div style="overflow-x:auto;margin-top:18px">
+        <table class="ptable" id="hd-table"></table>
+      </div>
+    </div>
+    <div class="demo-foot">
+      红 = 第 0 对（快），绿 = 第 1 对（慢）。注意两对的<b>长度都没变</b>，变的只有方向。
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 MATRIX ============ -->
+<section id="matrix">
+  <div class="sec-head"><div class="sec-num">03</div><h2>旋转矩阵长什么样</h2></div>
+  <p class="sec-sub">它不是一整块 d×d 的密矩阵，而是<b>块对角</b>的：每个 2×2 小块管一对维度，块与块之间毫无关系。</p>
+
+  <p>这就是「高维空间里绕哪个平面转」的答案：<b>你不需要在高维空间里找平面，平面是被 2×2 小块直接焊死的。</b></p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · d=4 时的旋转矩阵</span><span class="hint">拖动位置</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>位置 m</label>
+        <input type="range" id="mx-m" min="0" max="20" step="1" value="3">
+        <span class="out" id="mx-m-out">3</span>
+      </div>
+      <div style="display:flex;gap:26px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:12px">
+        <div class="mtx" id="mx-grid"></div>
+        <div style="font-size:12.5px;color:var(--ink-2);max-width:280px;line-height:1.95">
+          左上 2×2 = 第 0 对，转 <b>m × 1</b><br>
+          右下 2×2 = 第 1 对，转 <b>m × 0.01</b><br>
+          其余位置恒为 <b>0</b>——对与对之间互不干涉<br>
+          <span style="color:var(--muted);font-size:11.5px">（红 = 正值，蓝 = 负值，深浅 = 绝对值）</span>
+        </div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      矩阵是稀疏的：整个 d×d 里只有 2×(d/2) 个非零位置。所以乘法只要 O(d) 次，不是 O(d²)。
+    </div>
+  </div>
+
+  <div class="demo" style="margin-top:16px">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx">$$R_m=\begin{pmatrix} \cos m\theta_0 & -\sin m\theta_0 & 0 & 0 \\ \sin m\theta_0 & \cos m\theta_0 & 0 & 0 \\ 0 & 0 & \cos m\theta_1 & -\sin m\theta_1 \\ 0 & 0 & \sin m\theta_1 & \cos m\theta_1 \end{pmatrix}$$</div>
+    </div>
+  </div>
+
+  <p>乘上去就是：<code>q' = R_m · q</code>。展开成代码只有四行：</p>
+
+  <div class="demo" style="margin:14px 0">
+    <div class="demo-body" style="padding:16px 18px">
+      <pre style="margin:0;font-family:var(--mono);font-size:12px;line-height:1.9;color:var(--ink-2);overflow-x:auto"><code>for i in range(d_k // 2):
+    a = m * theta[i]          # 这一对的旋转角
+    c, s = cos(a), sin(a)
+    q[2*i], q[2*i+1] = (
+        q[2*i]   * c - q[2*i+1] * s,
+        q[2*i]   * s + q[2*i+1] * c,
+    )</code></pre>
+    </div>
+    <div class="demo-foot">整个 RoPE 就这么点代码。没有可学习参数，没有矩阵乘法。</div>
+  </div>
+</section>
+
+<!-- ============ 04 PLANE ============ -->
+<section id="plane">
+  <div class="sec-head"><div class="sec-num">04</div><h2>平面从哪来：下标写死，不是选出来的</h2></div>
+  <p class="sec-sub">「高维空间里该绕哪个平面转」这个问题，答案是：<b>没有「该」——配对方式在架构里硬编码。</b></p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">维度是怎么配对的</span><span class="hint">d = 16 的示例</span></div>
+    <div class="demo-body">
+      <div id="pl-grid"></div>
+    </div>
+    <div class="demo-foot">
+      固定规则：第 0、1 维配一对，第 2、3 维配一对，依此类推。d=128 就是 64 对，64 个平面，64 个不同频率。
+    </div>
+  </div>
+
+  <p>三个要点：</p>
+  <ul class="clean">
+    <li><b>不学习。</b>配对规则和频率都是公式算出来的，没有参数。</li>
+    <li><b>不看数据。</b>不因为「这两个维度语义相近」就配在一起——纯粹按 index。</li>
+    <li><b>一个 token 内的所有对同时转。</b>不是「选一对转」，是 d/2 对各自绕自己的平面转各自的角。</li>
+  </ul>
+
+  <div class="callout blue">
+    <b>看起来「很任意」——确实任意。</b>但只要模型从预训练第一步起就在这个约定下训练，
+    它的权重会自然适配这个坐标系。<b>分组方式是设计选择，不是从数据里学出来的。</b>
+  </div>
+</section>
+
+<!-- ============ 05 WHY ============ -->
+<section id="why">
+  <div class="sec-head"><div class="sec-num">05</div><h2>凭什么不搞乱语义</h2></div>
+  <p class="sec-sub">这是最该问的问题：向量的方向本来就编码语义，再转一下，怎么分得清哪个是语义、哪个是位置？</p>
+
+  <p><b>答案是：根本不需要分清。</b>三条理由，一条比一条关键。</p>
+
+  <h3>理由 1 · 旋转不改变长度，只改变相位</h3>
+  <p>每一对的模长 <code>√(x² + y²)</code> 在旋转下<b>严格不变</b>。「这个成分有多强」的信息一点没丢，变的只是它在平面里的角度。</p>
+
+  <div class="callout">
+    <b>钟表指针的类比：</b>每个维度对是一根指针，<b>长度</b>代表语义强度，<b>角度</b>代表位置相位。
+    旋转只是把指针拨动，不改指针长度。
+  </div>
+
+  <h3>理由 2 · 同一位置的所有 token 被施加同一个旋转</h3>
+  <p>位置 m 上的「猫」和「狗」，转的是<b>同一个角度</b>。旋转是刚体运动，平面内的夹角、距离全部保持不变。</p>
+  <p>换句话说：<b>位置 m 上的那一片向量被整体转了一下，内部结构毫发无损。</b>不存在「这个词转得多、那个词转得少」的混乱。</p>
+
+  <h3>理由 3 · 下游只看点积，而点积里位置只剩一个「差」</h3>
+  <p>这一条是整个设计成立的根本，下一节单独展开。</p>
+
+  <div class="callout blue">
+    <b>所以真正反直觉的地方是：</b>RoPE 并不试图把「语义」和「位置」分开存储。
+    它把位置编码成<b>相对于其他 token 的相位差</b>，让两者在点积里自然结合——网络只需要学会用这个结合，不需要拆解它。
+  </div>
+</section>
+
+<!-- ============ 06 DOT ============ -->
+<section id="dot">
+  <div class="sec-head"><div class="sec-num">06</div><h2>点积里只剩一个「差」</h2></div>
+  <p class="sec-sub">这是 RoPE 全部魔力的来源。对每一对维度，点积可以精确展开成一个只含 <code>n−m</code> 的式子。</p>
+
+  <div class="demo" style="margin:16px 0">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx">$$\bigl\langle R_m q,\; R_n k\bigr\rangle \;=\; (q_0k_0+q_1k_1)\cos\Delta\theta \;+\; (q_1k_0-q_0k_1)\sin\Delta\theta$$
+      </div>
+      <p class="step-text" style="text-align:center;margin:6px 0 0">
+        其中 Δθ = (n−m)·θ<sub>i</sub>。左边是「两个都转了」，右边只剩<b>位置差</b>。
+      </p>
+    </div>
+  </div>
+
+  <p>看这个式子怎么拆的：</p>
+  <ul class="clean">
+    <li><b>q₀k₀ + q₁k₁</b> —— 内容相似度（语义）</li>
+    <li><b>q₁k₀ − q₀k₁</b> —— 内容叉积（语义的「方向差」）</li>
+    <li><b>sin/cos(Δθ)</b> —— 只有相对距离参与</li>
+  </ul>
+  <p><b>位置和语义不是「混在一起无法分离」，而是以乘积的方式进入。</b>模型不需要先还原再使用——它直接学「什么样的内容 × 什么样的距离 = 该给多少注意力」。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 改位置但不改距离，分数不变</span><span class="hint">拖动 m、n</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>查询位置 m</label>
+        <input type="range" id="dt-m" min="0" max="60" step="1" value="3">
+        <span class="out" id="dt-m-out">3</span>
+      </div>
+      <div class="ctl">
+        <label>键位置 n</label>
+        <input type="range" id="dt-n" min="0" max="60" step="1" value="8">
+        <span class="out" id="dt-n-out">8</span>
+      </div>
+      <div class="stats" style="margin:6px 0 14px">
+        <div class="stat"><div class="k">位置差 n−m</div><div class="v" id="dt-d">—</div></div>
+        <div class="stat hi"><div class="k">点积（逐对求和）</div><div class="v" id="dt-v">—</div></div>
+        <div class="stat"><div class="k">按公式算</div><div class="v" id="dt-f">—</div></div>
+      </div>
+      <div class="posviz" id="dt-curve"></div>
+      <div class="zone-note" id="dt-note" style="min-height:0;margin-top:12px"></div>
+    </div>
+    <div class="demo-foot">
+      曲线：固定距离不变，横扫不同的 m。如果分数只跟距离有关，曲线上的点应该始终落在同一个值上。
+    </div>
+  </div>
+</section>
+
+<!-- ============ 07 FREQ ============ -->
+<section id="freq">
+  <div class="sec-head"><div class="sec-num">07</div><h2>频率阶梯：为什么要 64 对</h2></div>
+  <p class="sec-sub">如果只转一个角度，远距离就会「绕圈」——距离 3 和距离 3+2π 分不开。多频率就是来解决这个的。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">快转的会绕圈，慢转的不会</span><span class="hint">横轴 = 距离</span></div>
+    <div class="demo-body">
+      <div class="posviz" id="fq-viz"></div>
+    </div>
+    <div class="demo-foot">
+      θ=1 的那一对（红）在十几步内就绕完好几圈，距离 3 和距离 9 的 cos 值可能撞车；
+      θ=0.01 的那一对（绿）在几百步内几乎单调，能分辨远距离。合起来，近距离和远距离都有分辨力。
+    </div>
+  </div>
+
+  <p>这就是「64 对、64 个频率」的用途：<b>高频管近处，低频管远处</b>，叠起来才有一把从 1 到 100 万都能用的尺子。</p>
+
+  <div class="callout">
+    <b>也解释了为什么长上下文模型的 base 要调大。</b>base 越大，最慢那一对的波长越长。
+    base 从 1 万提到 100 万，最长波长从约 5 万位置涨到约 500 万位置——这是 Qwen3 用 θ=1e6 的原因。
+  </div>
+</section>
+
+<!-- ============ 08 MYTH ============ -->
+<section id="myth">
+  <div class="sec-head"><div class="sec-num">08</div><h2>两个常见的误解</h2></div>
+  <p class="sec-sub">如果你之前怎么看都觉得怪，多半是卡在这两处。</p>
+
+  <div class="myth">
+    <div class="q">误解 A</div>
+    <div class="a"><b>「旋转之后还得转回来才能用吧？」</b><br>
+    不用。模型看到的永远是旋转后的坐标系，它在这个坐标系里训练、学习、推理，自始至终一致。
+    就像你在地图上用经纬度定位，不需要先「还原成平面」再找路。</div>
+  </div>
+
+  <div class="myth">
+    <div class="q">误解 B</div>
+    <div class="a"><b>「不同 token 指向不同方向，旋转会不会撞车？」</b><br>
+    不会。同一位置的 token 共享同一个旋转，相对关系不变；不同位置被转的角度不同，
+    所以<b>同一个词在不同位置会映射到不同的向量</b>——这正是我们想要的，否则位置信息从哪来。</div>
+  </div>
+
+  <div class="myth">
+    <div class="q">顺便澄清</div>
+    <div class="a"><b>「是不是把 W_Q 转了？」</b><br>
+    不是。<code>W_Q</code> 与位置无关、全模型共享。位置只影响 <code>q</code> 这一个向量的方向，
+    而且是每次前向现算的。</div>
+  </div>
+</section>
+
+<!-- ============ 09 SUM ============ -->
+<section id="sum">
+  <div class="sec-head"><div class="sec-num">09</div><h2>一分钟总结</h2></div>
+
+  <div class="demo" style="margin:18px 0">
+    <div class="demo-body" style="padding:22px 24px">
+      <div style="font-size:15px;line-height:2.1;color:var(--ink-2)">
+      <b style="color:var(--ink)">转什么：</b>q、k 向量，在投影和 QK-Norm 之后、点积之前。不是矩阵。<br>
+      <b style="color:var(--ink)">怎么转：</b>按维度对切成 d/2 个 2×2 小块，每块转 m·θ<sub>i</sub> 弧度。θ 由下标算出，不学习。<br>
+      <b style="color:var(--ink)">哪个平面：</b>下标写死的平面，(0,1)、(2,3)…… 不需要「选择」。<br>
+      <b style="color:var(--ink)">语义会不会乱：</b>不会。旋转保长度、同位置共享旋转、点积里位置只剩差值。<br>
+      <b style="color:var(--ink)">一句话：</b>RoPE 不储存绝对位置，它把位置变成<b>相对于其他 token 的相位差</b>，塞进点积里。
+      </div>
+    </div>
+  </div>
+
+  <div class="callout blue">
+    <b>最后一句可能最有用：</b>不要试图在脑子里「看见」高维旋转——你做不到，也不需要。
+    只要记住三件事：<b>按对切、每对转自己的角、点积只留下角度差</b>。其余全是推论。
+  </div>
+
+  <footer>
+    <span>整理于 2026-12 · 机制拆解，非官方材料</span>
+    <span>数值示例中 d=4、base=10000，为便于手算</span>
+  </footer>
+</section>
+
+</main>
+</div>
+<button id="top" title="回到顶部">↑</button>
+
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  if (!window.renderMathInElement) return;
+  renderMathInElement(document.body, {
+    delimiters: [{left:"$$",right:"$$",display:true},{left:"\\(",right:"\\)",display:false}],
+    throwOnError: false
+  });
+});
+</script>
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var BASE = 10000, DK = 4;
+function theta(i){ return Math.pow(BASE, -2*i/DK); }
+
+/* ================= 02 手算 ================= */
+var Q0 = 1.0, Q1 = 0.0;   /* 每对的初始向量 (x, y) —— 两对都取 (1, 0) */
+
+function planeSVG(id, ang, color){
+  var R = 66, cx = 90, cy = 90;
+  var g = '<svg viewBox="0 0 180 180">';
+  g += '<line x1="14" y1="'+cy+'" x2="166" y2="'+cy+'" stroke="#e8e3d6" stroke-width="1"/>';
+  g += '<line x1="'+cx+'" y1="14" x2="'+cx+'" y2="166" stroke="#e8e3d6" stroke-width="1"/>';
+  g += '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="#e2ddcf" stroke-width="1" stroke-dasharray="3 4"/>';
+
+  /* 原始方向 (1,0) */
+  g += '<line x1="'+cx+'" y1="'+cy+'" x2="'+(cx+R)+'" y2="'+cy+'" stroke="#c8c1b0" stroke-width="1.6" stroke-dasharray="4 3"/>';
+  g += '<text x="'+(cx+R+6)+'" y="'+(cy-6)+'" font-size="8" fill="#9a9384">未转</text>';
+
+  /* 旋转后（SVG y 向下，取负得到逆时针） */
+  var x2 = cx + R*Math.cos(-ang), y2 = cy + R*Math.sin(-ang);
+  g += '<line x1="'+cx+'" y1="'+cy+'" x2="'+x2.toFixed(1)+'" y2="'+y2.toFixed(1)+'" stroke="'+color+'" stroke-width="2.4"/>';
+  g += '<circle cx="'+x2.toFixed(1)+'" cy="'+y2.toFixed(1)+'" r="3.6" fill="'+color+'"/>';
+  g += '</svg>';
+  return g;
+}
+
+function renderHand(){
+  var m = parseInt($('hd-m').value, 10);
+  $('hd-m-out').textContent = m;
+
+  var a0 = m * theta(0), a1 = m * theta(1);
+  var c0 = Math.cos(a0), s0 = Math.sin(a0);
+  var c1 = Math.cos(a1), s1 = Math.sin(a1);
+
+  var p0 = [Q0*c0 - Q1*s0, Q0*s0 + Q1*c0];
+  var p1 = [Q0*c1 - Q1*s1, Q0*s1 + Q1*c1];
+
+  $('pl0').innerHTML = planeSVG('pl0', a0, '#b23a1e');
+  $('pl1').innerHTML = planeSVG('pl1', a1, '#2f6b4f');
+
+  function vecHTML(vals, cls){
+    return vals.map(function(v, i){
+      var pair = Math.floor(i/2);
+      return '<span class="v ' + (pair===0?'p0':'p1') + '">' + v.toFixed(4) +
+             '<small>d' + i + '</small></span>';
+    }).join('');
+  }
+  $('hd-before').innerHTML = vecHTML([Q0,Q1,Q0,Q1]);
+  $('hd-after').innerHTML = vecHTML([p0[0], p0[1], p1[0], p1[1]]);
+
+  var rows = [
+    ['第 0 对', 'θ = ' + theta(0).toFixed(2), 'mθ = ' + a0.toFixed(2) + ' rad',
+     '(' + Q0.toFixed(2) + ', ' + Q1.toFixed(2) + ')',
+     '(' + p0[0].toFixed(4) + ', ' + p0[1].toFixed(4) + ')',
+     Math.hypot(p0[0], p0[1]).toFixed(4)],
+    ['第 1 对', 'θ = ' + theta(1).toFixed(2), 'mθ = ' + a1.toFixed(2) + ' rad',
+     '(' + Q0.toFixed(2) + ', ' + Q1.toFixed(2) + ')',
+     '(' + p1[0].toFixed(4) + ', ' + p1[1].toFixed(4) + ')',
+     Math.hypot(p1[0], p1[1]).toFixed(4)]
+  ];
+  var html = '<thead><tr><th>维度对</th><th>频率</th><th>旋转角</th><th>转之前</th><th>转之后</th><th>模长</th></tr></thead><tbody>';
+  rows.forEach(function(r){
+    html += '<tr><td class="k">'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+
+            '</td><td>'+r[4]+'</td><td>'+r[5]+'</td></tr>';
+  });
+  html += '</tbody>';
+  $('hd-table').innerHTML = html;
+}
+$('hd-m').addEventListener('input', renderHand);
+renderHand();
+
+/* ================= 03 旋转矩阵 ================= */
+function heat(v){
+  /* v ∈ [-1,1]，正红负蓝 */
+  if (Math.abs(v) < 1e-9) return '#f2efe6';
+  var a = Math.min(0.85, Math.abs(v)*0.8 + 0.12);
+  return v > 0 ? 'rgba(178,58,30,'+a.toFixed(2)+')' : 'rgba(31,78,121,'+a.toFixed(2)+')';
+}
+function renderMatrix(){
+  var m = parseInt($('mx-m').value, 10);
+  $('mx-m-out').textContent = m;
+  var a0 = m*theta(0), a1 = m*theta(1);
+  var M = [
+    [Math.cos(a0), -Math.sin(a0), 0, 0],
+    [Math.sin(a0),  Math.cos(a0), 0, 0],
+    [0, 0, Math.cos(a1), -Math.sin(a1)],
+    [0, 0, Math.sin(a1),  Math.cos(a1)]
+  ];
+  var g = '<div class="lbl"></div>' + [0,1,2,3].map(function(j){
+    return '<div class="lbl">d'+j+'</div>';
+  }).join('');
+  for (var i=0;i<4;i++){
+    g += '<div class="lbl">d'+i+'</div>';
+    for (var j=0;j<4;j++){
+      var v = M[i][j];
+      g += '<div class="c" style="background:'+heat(v)+';color:'+(Math.abs(v)>0.05?'#fff':'#b5ad9c')+'">'+
+           (Math.abs(v) < 1e-9 ? '0' : v.toFixed(2)) + '</div>';
+    }
+  }
+  var el = $('mx-grid');
+  el.style.gridTemplateColumns = '38px repeat(4, 38px)';
+  el.innerHTML = g;
+}
+$('mx-m').addEventListener('input', renderMatrix);
+renderMatrix();
+
+/* ================= 04 维度配对 ================= */
+(function(){
+  var D = 16, g = '';
+  g += '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">';
+  for (var i=0;i<D;i++){
+    var pair = Math.floor(i/2);
+    var col = pair % 2 === 0 ? 'rgba(178,58,30,.16)' : 'rgba(47,107,79,.16)';
+    var bd  = pair % 2 === 0 ? '#e6c8bd' : '#b3d6c2';
+    g += '<span style="font-family:var(--mono);font-size:11px;padding:6px 9px;border-radius:5px;'+
+         'background:'+col+';border:1px solid '+bd+'">d'+i+'</span>';
+  }
+  g += '</div>';
+  g += '<div style="text-align:center;font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:12px">'+
+       '(d0,d1)　(d2,d3)　(d4,d5)　…　(d14,d15)　　共 8 对</div>';
+  $('pl-grid').innerHTML = g;
+})();
+
+/* ================= 06 点积 ================= */
+var KM = 1.0, KN = 1.0;   /* k 也取 (1,0) 便于演示 */
+
+function scoreAt(m, n){
+  var t = n - m, sum = 0;
+  for (var i=0;i<DK/2;i++){
+    sum += Math.cos(t * theta(i));
+  }
+  return sum;
+}
+function renderDot(){
+  var m = parseInt($('dt-m').value, 10);
+  var n = parseInt($('dt-n').value, 10);
+  $('dt-m-out').textContent = m;
+  $('dt-n-out').textContent = n;
+  var d = n - m;
+
+  /* 真实计算：各自旋转后点积 */
+  var a0m = m*theta(0), a1m = m*theta(1);
+  var a0n = n*theta(0), a1n = n*theta(1);
+  var qm = [Math.cos(a0m), Math.sin(a0m), Math.cos(a1m), Math.sin(a1m)];
+  var kn = [Math.cos(a0n), Math.sin(a0n), Math.cos(a1n), Math.sin(a1n)];
+  var dot = qm[0]*kn[0] + qm[1]*kn[1] + qm[2]*kn[2] + qm[3]*kn[3];
+  var viaFormula = Math.cos(d*theta(0)) + Math.cos(d*theta(1));
+
+  $('dt-d').textContent = d;
+  $('dt-v').textContent = dot.toFixed(4);
+  $('dt-f').textContent = viaFormula.toFixed(4);
+
+  /* 曲线：固定距离，横扫 m */
+  var W = 600, H = 150, x0 = 40, y0 = 20, y1 = H - 34;
+  var maxM = 60;
+  function X(mv){ return x0 + mv/maxM*(W-70); }
+  function Y(s){ var lo = -0.5, hi = 2.1; return y1 - (s-lo)/(hi-lo)*(y1-y0); }
+
+  var pts = '';
+  for (var mv = 0; mv <= maxM; mv++){
+    var s = scoreAt(mv, mv + d);
+    pts += (mv===0?'M':'L') + X(mv).toFixed(1) + ',' + Y(s).toFixed(1);
+  }
+  var g = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:620px">';
+  g += '<line x1="'+x0+'" y1="'+y1+'" x2="'+(W-20)+'" y2="'+y1+'" stroke="#ded9cc" stroke-width="1"/>';
+  g += '<line x1="'+x0+'" y1="'+y0+'" x2="'+x0+'" y2="'+y1+'" stroke="#ded9cc" stroke-width="1"/>';
+  g += '<text x="'+(W-20)+'" y="'+(y1+16)+'" text-anchor="end" font-size="8.5" fill="#9a9384">m（位置）</text>';
+  g += '<text x="'+(x0-4)+'" y="'+(y0+6)+'" text-anchor="end" font-size="8" fill="#9a9384">2.0</text>';
+  g += '<text x="'+(x0-4)+'" y="'+(y1+3)+'" text-anchor="end" font-size="8" fill="#9a9384">-0.5</text>';
+  g += '<path d="'+pts+'" fill="none" stroke="#e6c8bd" stroke-width="1.6"/>';
+  g += '<circle cx="'+X(m).toFixed(1)+'" cy="'+Y(dot).toFixed(1)+'" r="4.5" fill="#b23a1e"/>';
+  g += '</svg>';
+  $('dt-curve').innerHTML = g;
+
+  $('dt-note').innerHTML = '<div class="zt">距离固定为 '+d+'，横扫 m = 0…60</div>' +
+    '<div class="zm">' + (Math.abs(dot - viaFormula) < 1e-9 ? 'EXACT MATCH' : 'MISMATCH') + '</div>' +
+    (Math.abs(d-3) < 1e-9
+      ? '曲线是一条水平线——<b>m 怎么变都不影响分数</b>，只有距离有用。'
+      : '曲线是水平线：所有 m 给出同一个分数。把 n 拖到让 n−m = 3，数值就和距离 3 的参照一致。');
+}
+$('dt-m').addEventListener('input', renderDot);
+$('dt-n').addEventListener('input', renderDot);
+renderDot();
+
+/* ================= 07 频率 ================= */
+(function(){
+  var W = 640, H = 214, x0 = 46, y1 = H-58, y0 = 22;
+  var maxT = 60;
+  function X(t){ return x0 + t/maxT*(W-72); }
+  function Y(v){ return (y0+y1)/2 - v*((y1-y0)/2.4); }
+
+  var g = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:660px">';
+  g += '<line x1="'+x0+'" y1="'+((y0+y1)/2)+'" x2="'+(W-24)+'" y2="'+((y0+y1)/2)+'" stroke="#efeade" stroke-width="1"/>';
+  g += '<line x1="'+x0+'" y1="'+y0+'" x2="'+x0+'" y2="'+y1+'" stroke="#ded9cc" stroke-width="1"/>';
+  g += '<line x1="'+x0+'" y1="'+y1+'" x2="'+(W-24)+'" y2="'+y1+'" stroke="#ded9cc" stroke-width="1"/>';
+
+  [[1,'#b23a1e','θ = 1（快，十几步绕一圈）'],[0.01,'#2f6b4f','θ = 0.01（慢，几百步才绕一圈）']].forEach(function(cfg){
+    var th = cfg[0], pts = '';
+    for (var t=0;t<=maxT;t+=0.25){
+      pts += (t===0?'M':'L') + X(t).toFixed(1) + ',' + Y(Math.cos(t*th)).toFixed(1);
+    }
+    g += '<path d="'+pts+'" fill="none" stroke="'+cfg[1]+'" stroke-width="2"/>';
+  });
+
+  /* 图例放在底部 */
+  [[1,'#b23a1e','θ = 1（快，十几步绕一圈）'],[0.01,'#2f6b4f','θ = 0.01（慢，几百步才绕一圈）']].forEach(function(cfg, i){
+    var ly = y1 + 20 + i*18;
+    g += '<line x1="'+(x0+6)+'" y1="'+ly+'" x2="'+(x0+28)+'" y2="'+ly+'" stroke="'+cfg[1]+'" stroke-width="2.4"/>';
+    g += '<text x="'+(x0+36)+'" y="'+(ly+3)+'" font-size="9" fill="'+cfg[1]+'">'+cfg[2]+'</text>';
+  });
+
+  g += '<text x="'+(W-24)+'" y="'+(y1+14)+'" text-anchor="end" font-size="8.5" fill="#9a9384">距离 n−m</text>';
+  g += '<text x="'+(x0-8)+'" y="'+(y0+8)+'" text-anchor="end" font-size="8" fill="#9a9384">+1</text>';
+  g += '<text x="'+(x0-8)+'" y="'+(y1-2)+'" text-anchor="end" font-size="8" fill="#9a9384">−1</text>';
+  g += '</svg>';
+  $('fq-viz').innerHTML = g;
+})();
+
+/* ================= nav ================= */
+var secs = Array.prototype.slice.call(document.querySelectorAll('section'));
+var navs = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+function onScroll(){
+  var y = window.scrollY + 130;
+  var cur = secs[0];
+  secs.forEach(function(s){ if (s.offsetTop <= y) cur = s; });
+  navs.forEach(function(a){ a.classList.toggle('active', a.getAttribute('href') === '#' + cur.id); });
+  var doc = document.documentElement;
+  $('progress').style.width = ((doc.scrollTop / (doc.scrollHeight - doc.clientHeight))*100).toFixed(2) + '%';
+  $('top').classList.toggle('on', window.scrollY > 700);
+}
+window.addEventListener('scroll', onScroll, {passive:true});
+onScroll();
+$('top').addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+})();
+</script>
+<button id="theme-toggle" title="切换明暗" aria-label="切换明暗">◐</button>
+<script>(function(){
+  var btn=document.getElementById("theme-toggle");
+  if(!btn) return;
+  function cur(){ return document.documentElement.getAttribute("data-theme")==="dark"?"dark":"light"; }
+  function paint(){ btn.textContent = cur()==="dark" ? "☀" : "☾"; }
+  btn.addEventListener("click", function(){
+    var next = cur()==="dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try{ localStorage.setItem("theme", next); }catch(e){}
+    paint();
+  });
+  paint();
+})();</script>
+</body>
+</html>
