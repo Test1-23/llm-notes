@@ -585,7 +585,7 @@
     <a href="#hand"><span>02</span>手算一遍</a>
     <div class="grp">机制</div>
     <a href="#matrix"><span>03</span>旋转矩阵长什么样</a>
-    <a href="#plane"><span>04</span>平面从哪来</a>
+    <a href="#plane"><span>04</span>配对从哪来</a>
     <a href="#why"><span>05</span>凭什么不搞乱语义</a>
     <a href="#dot"><span>06</span>点积里只剩差</a>
     <div class="grp">直觉</div>
@@ -660,13 +660,14 @@
       </div>
     </div>
     <div class="demo-foot">
-      k 走的是同一条链（× W_K），只是用它的位置 n。v 不参与旋转——位置只影响「谁该看谁」，不影响「看到了什么」。
+      k 走的是同一条链（× W_K），只是用它的位置 n。v 不参与旋转——位置只影响「谁该看谁」，不影响「看到了什么」。<br>
+      （QK-Norm 放在 RoPE 之前是 Qwen3 一类的做法，依实现而定；很多模型没有这一步。）
     </div>
   </div>
 
   <div class="callout">
     <b>关于「是不是转矩阵」：</b>数学上可以等价地说「位置 m 的等效投影是 <code>R_m · W_Q</code>」。
-    但实现上没人真的去转矩阵——转 <code>d×d_k</code> 的矩阵要几万次乘加，转一个 <code>d_k</code> 维向量只要几十次。
+    但实现上没人真的去转矩阵——转 <code>d×d_k</code> 的矩阵要几万次乘加，转一个 <code>d_k</code> 维向量只要 <code>2·d_k</code> 次（d_k=128 时是 256 次乘加）。
     <b>转向量是省下来的那一步。</b>
   </div>
 </section>
@@ -676,6 +677,24 @@
   <div class="sec-head"><div class="sec-num">02</div><h2>手算一遍：4 维向量，两对维度</h2></div>
   <p class="sec-sub">把 d 缩到 4，所有数字都能摆在桌上。拖动位置，看它怎么变。</p>
 
+  <div class="callout blue">
+    <b>先把两个词钉死，后面就不会绕。</b><br>
+    <b>「对」管维度。</b>把 d_k 个维度按<b>下标</b>两两分组：(d0,d1) 是第 0 对，(d2,d3) 是第 1 对……
+    同一对的两个维度张成一个二维平面，就是这个平面里的 x 轴和 y 轴。d_k=4 → 2 对；d_k=128 → 64 对。<br>
+    <b>「位置」管 token。</b>m 是这个词在序列里的第几位（0,1,2,…），<b>所有对共用同一个 m</b>。
+  </div>
+
+  <p>两者是两把不相干的尺子，最后乘在一起：</p>
+
+  <div class="demo" style="margin:16px 0">
+    <div class="demo-body" style="padding:18px">
+      <div class="fx">$$\text{第 } i \text{ 对在位置 } m \text{ 处的旋转角} \;=\; m \times \theta_i$$</div>
+      <p class="step-text" style="text-align:center;margin:6px 0 0">
+        位置只有一个，旋转角有 d_k/2 个——因为每一对乘的是自己的 θ<sub>i</sub>。
+      </p>
+    </div>
+  </div>
+
   <p>设 <code>d_k = 4</code>，base = 10000，那么只有两对维度，各自的频率是：</p>
 
   <div class="demo" style="margin:16px 0">
@@ -683,6 +702,27 @@
       <div class="fx">$$\theta_i = \text{base}^{-2i/d_k},\qquad \theta_0 = 10000^{0} = 1,\qquad \theta_1 = 10000^{-2/4} = 0.01$$</div>
       <p class="step-text" style="text-align:center;margin:6px 0 0">
         第 0 对每前进一个位置转 1 弧度（约 57°），第 1 对每步只转 0.01 弧度——<b>差一百倍</b>。
+      </p>
+    </div>
+  </div>
+
+  <p>把「对」和「位置」摆成一张表，「相乘」这件事就看得见了（格子里的数是弧度）：</p>
+
+  <div class="demo" style="margin:16px 0">
+    <div class="demo-body" style="padding:18px 18px 8px">
+      <div style="overflow-x:auto">
+        <table class="ptable">
+          <thead><tr><th>维度对</th><th>θ<sub>i</sub></th><th>m=0</th><th>m=1</th><th>m=2</th><th>m=3</th><th>m=5</th><th>m=10</th></tr></thead>
+          <tbody>
+            <tr><td class="k">第 0 对 (d0,d1)</td><td>1</td><td>0</td><td>1.00</td><td>2.00</td><td>3.00</td><td>5.00</td><td>10.00</td></tr>
+            <tr><td class="k">第 1 对 (d2,d3)</td><td>0.01</td><td>0</td><td>0.01</td><td>0.02</td><td>0.03</td><td>0.05</td><td>0.10</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="step-text" style="margin:12px 0 0">
+        <b>竖着看</b>同一行：同一对，位置每加一格，角就多加 θ<sub>i</sub>。<br>
+        <b>横着看</b>同一列：位置一样，两对的角差 100 倍。<br>
+        位置是<b>列</b>，对是<b>行</b>——这就是它们的关系：彼此不相干，只是相乘。
       </p>
     </div>
   </div>
@@ -699,13 +739,18 @@
       <div class="two" style="margin:16px 0 6px">
         <div class="plane">
           <div id="pl0"></div>
-          <div class="cap">第 0 对 · θ = 1</div>
+          <div class="cap">第 0 对 = (d0, d1) 平面<br>θ = 1，每步转 1 rad</div>
         </div>
         <div class="plane">
           <div id="pl1"></div>
-          <div class="cap">第 1 对 · θ = 0.01</div>
+          <div class="cap">第 1 对 = (d2, d3) 平面<br>θ = 0.01，每步转 0.01 rad</div>
         </div>
       </div>
+
+      <p style="font-size:13px;color:var(--ink-2);margin:16px 0 0;text-align:center;max-width:none">
+        两个圆盘画的是<b>同一个 q 的两段</b>：左盘管 (d0,d1)，右盘管 (d2,d3)。
+        它们各自在自己的平面里转，<b>互不影响</b>——只是恰好同时发生。
+      </p>
 
       <div style="font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--muted);
         margin:18px 0 6px">原始 q = [1.00, 0.00, 1.00, 0.00]</div>
@@ -743,15 +788,15 @@
       <div style="display:flex;gap:26px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:12px">
         <div class="mtx" id="mx-grid"></div>
         <div style="font-size:12.5px;color:var(--ink-2);max-width:280px;line-height:1.95">
-          左上 2×2 = 第 0 对，转 <b>m × 1</b><br>
-          右下 2×2 = 第 1 对，转 <b>m × 0.01</b><br>
+          左上 2×2 = 第 0 对 (d0,d1)，转 <b>m × 1</b><br>
+          右下 2×2 = 第 1 对 (d2,d3)，转 <b>m × 0.01</b><br>
           其余位置恒为 <b>0</b>——对与对之间互不干涉<br>
           <span style="color:var(--muted);font-size:11.5px">（红 = 正值，蓝 = 负值，深浅 = 绝对值）</span>
         </div>
       </div>
     </div>
     <div class="demo-foot">
-      矩阵是稀疏的：整个 d×d 里只有 2×(d/2) 个非零位置。所以乘法只要 O(d) 次，不是 O(d²)。
+      矩阵是稀疏的：每行只有 2 个非零，全矩阵共 <b>2d</b> 个（d=4 时就是 8 个）。所以乘法只要 O(d) 次，不是 O(d²)。
     </div>
   </div>
 
@@ -779,8 +824,8 @@
 
 <!-- ============ 04 PLANE ============ -->
 <section id="plane">
-  <div class="sec-head"><div class="sec-num">04</div><h2>平面从哪来：下标写死，不是选出来的</h2></div>
-  <p class="sec-sub">「高维空间里该绕哪个平面转」这个问题，答案是：<b>没有「该」——配对方式在架构里硬编码。</b></p>
+  <div class="sec-head"><div class="sec-num">04</div><h2>配对从哪来：下标写死，不是选出来的</h2></div>
+  <p class="sec-sub">既然「平面」就是每一对维度张成的二维子空间，那问题只剩一个：<b>谁和谁成对？</b>答案是没有「该」——配对方式在架构里硬编码。</p>
 
   <div class="demo">
     <div class="demo-head"><span class="t">维度是怎么配对的</span><span class="hint">d = 16 的示例</span></div>
@@ -788,9 +833,13 @@
       <div id="pl-grid"></div>
     </div>
     <div class="demo-foot">
-      固定规则：第 0、1 维配一对，第 2、3 维配一对，依此类推。d=128 就是 64 对，64 个平面，64 个不同频率。
+      固定规则：第 0、1 维配一对，第 2、3 维配一对，依此类推。颜色只是把相邻的对隔开，不表示类别。
+      d=128 就是 64 对、64 个平面、64 个不同频率。
     </div>
   </div>
+
+  <p><b>这张图回答的是「谁和谁成对」，不是「平面长什么样」。</b>色块是一维的，平面是二维的，所以这里看不到平面。
+  上一节那两个圆盘才是平面本尊——左盘就是这里的第 0 对，右盘是第 1 对，只是那边加了坐标轴，你才看得见它是个二维空间。</p>
 
   <p>三个要点：</p>
   <ul class="clean">
@@ -829,7 +878,7 @@
 
   <div class="callout blue">
     <b>所以真正反直觉的地方是：</b>RoPE 并不试图把「语义」和「位置」分开存储。
-    它把位置编码成<b>相对于其他 token 的相位差</b>，让两者在点积里自然结合——网络只需要学会用这个结合，不需要拆解它。
+    它<b>按绝对位置 m 转向量</b>，却让这个旋转在点积里只留下<b>相位差</b>——相对性是从 <code>q·k</code> 里冒出来的，不是一开始就有的。网络只需要学会用这个结合，不需要拆解它。
   </div>
 </section>
 
@@ -840,10 +889,10 @@
 
   <div class="demo" style="margin:16px 0">
     <div class="demo-body" style="padding:18px">
-      <div class="fx">$$\bigl\langle R_m q,\; R_n k\bigr\rangle \;=\; (q_0k_0+q_1k_1)\cos\Delta\theta \;+\; (q_1k_0-q_0k_1)\sin\Delta\theta$$
-      </div>
+      <div class="fx">$$\bigl\langle R_m q^{(i)},\; R_n k^{(i)}\bigr\rangle \;=\; (q_0k_0+q_1k_1)\cos\Delta\theta_i \;+\; (q_1k_0-q_0k_1)\sin\Delta\theta_i$$</div>
       <p class="step-text" style="text-align:center;margin:6px 0 0">
-        其中 Δθ = (n−m)·θ<sub>i</sub>。左边是「两个都转了」，右边只剩<b>位置差</b>。
+        先只看<b>一对</b>：q<sup>(i)</sup> 里的 q<sub>0</sub>,q<sub>1</sub> 是这一对的两个分量，Δθ<sub>i</sub> = (n−m)·θ<sub>i</sub>。<br>
+        左边是「两个都转了」，右边只剩<b>位置差</b>。整个 d_k 维点积，就是把 d_k/2 对这样加起来。
       </p>
     </div>
   </div>
@@ -894,12 +943,13 @@
       <div class="posviz" id="fq-viz"></div>
     </div>
     <div class="demo-foot">
-      θ=1 的那一对（红）在十几步内就绕完好几圈，距离 3 和距离 9 的 cos 值可能撞车；
-      θ=0.01 的那一对（绿）在几百步内几乎单调，能分辨远距离。合起来，近距离和远距离都有分辨力。
+      θ=1 的那一对（红）大约 6 步就绕一整圈，所以十几步之外已经分不清是哪个距离——距离 3 和距离 3+2π≈9.28 会完全撞车；
+      θ=0.01 的那一对（绿）要 628 步才绕一圈，在几百步内几乎单调，能分辨远距离。合起来，近距离和远距离都有分辨力。
     </div>
   </div>
 
-  <p>这就是「64 对、64 个频率」的用途：<b>高频管近处，低频管远处</b>，叠起来才有一把从 1 到 100 万都能用的尺子。</p>
+  <p>这就是「64 对、64 个频率」的用途：<b>高频管近处，低频管远处</b>，叠起来才有一把从 1 到<b>几万</b>位置的尺子。
+  （d=128、base=1e4 时，最慢那一对的波长约 5.4 万步——所以「看全局」也是有上限的，并非无界。）</p>
 
   <div class="callout">
     <b>也解释了为什么长上下文模型的 base 要调大。</b>base 越大，最慢那一对的波长越长。
@@ -915,7 +965,7 @@
   <div class="myth">
     <div class="q">误解 A</div>
     <div class="a"><b>「旋转之后还得转回来才能用吧？」</b><br>
-    不用。模型看到的永远是旋转后的坐标系，它在这个坐标系里训练、学习、推理，自始至终一致。
+    不用。<code>q</code>、<code>k</code> 在算 attention score 时永远是旋转后的版本，模型从头到尾只见过这一种，不存在「还原」这一步。
     就像你在地图上用经纬度定位，不需要先「还原成平面」再找路。</div>
   </div>
 
@@ -929,7 +979,7 @@
   <div class="myth">
     <div class="q">顺便澄清</div>
     <div class="a"><b>「是不是把 W_Q 转了？」</b><br>
-    不是。<code>W_Q</code> 与位置无关、全模型共享。位置只影响 <code>q</code> 这一个向量的方向，
+    不是。<code>W_Q</code>、<code>W_K</code> 与位置无关、全模型共享。位置只影响 <code>q</code> 和 <code>k</code> 这两个向量的方向，
     而且是每次前向现算的。</div>
   </div>
 </section>
@@ -945,7 +995,7 @@
       <b style="color:var(--ink)">怎么转：</b>按维度对切成 d/2 个 2×2 小块，每块转 m·θ<sub>i</sub> 弧度。θ 由下标算出，不学习。<br>
       <b style="color:var(--ink)">哪个平面：</b>下标写死的平面，(0,1)、(2,3)…… 不需要「选择」。<br>
       <b style="color:var(--ink)">语义会不会乱：</b>不会。旋转保长度、同位置共享旋转、点积里位置只剩差值。<br>
-      <b style="color:var(--ink)">一句话：</b>RoPE 不储存绝对位置，它把位置变成<b>相对于其他 token 的相位差</b>，塞进点积里。
+      <b style="color:var(--ink)">一句话：</b>RoPE 转的时候用的是<b>绝对位置</b>，但这个旋转只在 <code>q·k</code> 里露出来，而且只剩<b>相位差</b>——相对性是被点积「提取」出来的。
       </div>
     </div>
   </div>
@@ -984,21 +1034,26 @@ function theta(i){ return Math.pow(BASE, -2*i/DK); }
 /* ================= 02 手算 ================= */
 var Q0 = 1.0, Q1 = 0.0;   /* 每对的初始向量 (x, y) —— 两对都取 (1, 0) */
 
-function planeSVG(id, ang, color){
+/* ax / ay = 这一对的两个维度，就是这平面的两根轴 */
+function planeSVG(id, ang, color, ax, ay){
   var R = 66, cx = 90, cy = 90;
   var g = '<svg viewBox="0 0 180 180">';
-  g += '<line x1="14" y1="'+cy+'" x2="166" y2="'+cy+'" stroke="#e8e3d6" stroke-width="1"/>';
-  g += '<line x1="'+cx+'" y1="14" x2="'+cx+'" y2="166" stroke="#e8e3d6" stroke-width="1"/>';
+
+  /* 两根坐标轴 + 维度标签：这一对的两个维度就是这个平面的 x、y 轴 */
+  g += '<line x1="14" y1="'+cy+'" x2="'+(cx+R+16)+'" y2="'+cy+'" stroke="#e8e3d6" stroke-width="1"/>';
+  g += '<line x1="'+cx+'" y1="'+(cy-R-16)+'" x2="'+cx+'" y2="166" stroke="#e8e3d6" stroke-width="1"/>';
+  g += '<text x="'+(cx+R-10)+'" y="'+(cy+15)+'" font-size="9" fill="#9a9384" text-anchor="middle">'+ax+'</text>';
+  g += '<text x="'+(cx+6)+'" y="'+(cy-R-4)+'" font-size="9" fill="#9a9384">'+ay+'</text>';
   g += '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="#e2ddcf" stroke-width="1" stroke-dasharray="3 4"/>';
 
-  /* 原始方向 (1,0) */
-  g += '<line x1="'+cx+'" y1="'+cy+'" x2="'+(cx+R)+'" y2="'+cy+'" stroke="#c8c1b0" stroke-width="1.6" stroke-dasharray="4 3"/>';
-  g += '<text x="'+(cx+R+6)+'" y="'+(cy-6)+'" font-size="8" fill="#9a9384">未转</text>';
+  /* 初始方向 (1,0) */
+  g += '<line x1="'+cx+'" y1="'+cy+'" x2="'+(cx+R)+'" y2="'+cy+'" stroke="#c8c1b0" stroke-width="1.4" stroke-dasharray="4 3"/>';
 
   /* 旋转后（SVG y 向下，取负得到逆时针） */
   var x2 = cx + R*Math.cos(-ang), y2 = cy + R*Math.sin(-ang);
   g += '<line x1="'+cx+'" y1="'+cy+'" x2="'+x2.toFixed(1)+'" y2="'+y2.toFixed(1)+'" stroke="'+color+'" stroke-width="2.4"/>';
   g += '<circle cx="'+x2.toFixed(1)+'" cy="'+y2.toFixed(1)+'" r="3.6" fill="'+color+'"/>';
+  g += '<text x="9" y="20" font-size="9" fill="'+color+'">mθ = '+ang.toFixed(2)+' rad</text>';
   g += '</svg>';
   return g;
 }
@@ -1014,8 +1069,8 @@ function renderHand(){
   var p0 = [Q0*c0 - Q1*s0, Q0*s0 + Q1*c0];
   var p1 = [Q0*c1 - Q1*s1, Q0*s1 + Q1*c1];
 
-  $('pl0').innerHTML = planeSVG('pl0', a0, '#b23a1e');
-  $('pl1').innerHTML = planeSVG('pl1', a1, '#2f6b4f');
+  $('pl0').innerHTML = planeSVG('pl0', a0, '#b23a1e', 'd0', 'd1');
+  $('pl1').innerHTML = planeSVG('pl1', a1, '#2f6b4f', 'd2', 'd3');
 
   function vecHTML(vals, cls){
     return vals.map(function(v, i){
@@ -1028,19 +1083,19 @@ function renderHand(){
   $('hd-after').innerHTML = vecHTML([p0[0], p0[1], p1[0], p1[1]]);
 
   var rows = [
-    ['第 0 对', 'θ = ' + theta(0).toFixed(2), 'mθ = ' + a0.toFixed(2) + ' rad',
+    ['第 0 对', 'd0, d1', 'θ = ' + theta(0).toFixed(2), 'mθ = ' + a0.toFixed(2) + ' rad',
      '(' + Q0.toFixed(2) + ', ' + Q1.toFixed(2) + ')',
      '(' + p0[0].toFixed(4) + ', ' + p0[1].toFixed(4) + ')',
      Math.hypot(p0[0], p0[1]).toFixed(4)],
-    ['第 1 对', 'θ = ' + theta(1).toFixed(2), 'mθ = ' + a1.toFixed(2) + ' rad',
+    ['第 1 对', 'd2, d3', 'θ = ' + theta(1).toFixed(2), 'mθ = ' + a1.toFixed(2) + ' rad',
      '(' + Q0.toFixed(2) + ', ' + Q1.toFixed(2) + ')',
      '(' + p1[0].toFixed(4) + ', ' + p1[1].toFixed(4) + ')',
      Math.hypot(p1[0], p1[1]).toFixed(4)]
   ];
-  var html = '<thead><tr><th>维度对</th><th>频率</th><th>旋转角</th><th>转之前</th><th>转之后</th><th>模长</th></tr></thead><tbody>';
+  var html = '<thead><tr><th>对</th><th>维度</th><th>频率 θ</th><th>旋转角 mθ</th><th>转之前</th><th>转之后</th><th>模长</th></tr></thead><tbody>';
   rows.forEach(function(r){
     html += '<tr><td class="k">'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+
-            '</td><td>'+r[4]+'</td><td>'+r[5]+'</td></tr>';
+            '</td><td>'+r[4]+'</td><td>'+r[5]+'</td><td>'+r[6]+'</td></tr>';
   });
   html += '</tbody>';
   $('hd-table').innerHTML = html;
@@ -1101,12 +1156,29 @@ renderMatrix();
 })();
 
 /* ================= 06 点积 ================= */
-var KM = 1.0, KN = 1.0;   /* k 也取 (1,0) 便于演示 */
+/* q、k 刻意取成非轴对齐的向量：否则叉积项 q1k0-q0k1 恒为 0，公式里的 sin 项根本得不到检验 */
+var QX = 0.6, QY = 0.8, KX = -0.3, KY = 0.95;
 
+function rot(x, y, a){
+  return [x*Math.cos(a) - y*Math.sin(a), x*Math.sin(a) + y*Math.cos(a)];
+}
+/* 一对维度：q 在位置 m、k 在位置 n 各自转完之后求点积 */
+function pairDot(m, n, i){
+  var q = rot(QX, QY, m*theta(i));
+  var k = rot(KX, KY, n*theta(i));
+  return q[0]*k[0] + q[1]*k[1];
+}
 function scoreAt(m, n){
-  var t = n - m, sum = 0;
+  var sum = 0;
+  for (var i=0;i<DK/2;i++) sum += pairDot(m, n, i);
+  return sum;
+}
+/* 用第 06 节的公式算同一个量，用来对账 */
+function scoreViaFormula(m, n){
+  var sum = 0;
   for (var i=0;i<DK/2;i++){
-    sum += Math.cos(t * theta(i));
+    var dt = (n - m) * theta(i);
+    sum += (QX*KX + QY*KY)*Math.cos(dt) + (QY*KX - QX*KY)*Math.sin(dt);
   }
   return sum;
 }
@@ -1117,13 +1189,9 @@ function renderDot(){
   $('dt-n-out').textContent = n;
   var d = n - m;
 
-  /* 真实计算：各自旋转后点积 */
-  var a0m = m*theta(0), a1m = m*theta(1);
-  var a0n = n*theta(0), a1n = n*theta(1);
-  var qm = [Math.cos(a0m), Math.sin(a0m), Math.cos(a1m), Math.sin(a1m)];
-  var kn = [Math.cos(a0n), Math.sin(a0n), Math.cos(a1n), Math.sin(a1n)];
-  var dot = qm[0]*kn[0] + qm[1]*kn[1] + qm[2]*kn[2] + qm[3]*kn[3];
-  var viaFormula = Math.cos(d*theta(0)) + Math.cos(d*theta(1));
+  /* 真实计算：两对各自旋转后逐对点积，再求和 */
+  var dot = scoreAt(m, n);
+  var viaFormula = scoreViaFormula(m, n);
 
   $('dt-d').textContent = d;
   $('dt-v').textContent = dot.toFixed(4);
@@ -1133,7 +1201,7 @@ function renderDot(){
   var W = 600, H = 150, x0 = 40, y0 = 20, y1 = H - 34;
   var maxM = 60;
   function X(mv){ return x0 + mv/maxM*(W-70); }
-  function Y(s){ var lo = -0.5, hi = 2.1; return y1 - (s-lo)/(hi-lo)*(y1-y0); }
+  function Y(s){ var lo = -2.0, hi = 2.0; return y1 - (s-lo)/(hi-lo)*(y1-y0); }
 
   var pts = '';
   for (var mv = 0; mv <= maxM; mv++){
@@ -1144,8 +1212,9 @@ function renderDot(){
   g += '<line x1="'+x0+'" y1="'+y1+'" x2="'+(W-20)+'" y2="'+y1+'" stroke="#ded9cc" stroke-width="1"/>';
   g += '<line x1="'+x0+'" y1="'+y0+'" x2="'+x0+'" y2="'+y1+'" stroke="#ded9cc" stroke-width="1"/>';
   g += '<text x="'+(W-20)+'" y="'+(y1+16)+'" text-anchor="end" font-size="8.5" fill="#9a9384">m（位置）</text>';
-  g += '<text x="'+(x0-4)+'" y="'+(y0+6)+'" text-anchor="end" font-size="8" fill="#9a9384">2.0</text>';
-  g += '<text x="'+(x0-4)+'" y="'+(y1+3)+'" text-anchor="end" font-size="8" fill="#9a9384">-0.5</text>';
+  g += '<text x="'+(x0-4)+'" y="'+(y0+6)+'" text-anchor="end" font-size="8" fill="#9a9384">+2</text>';
+  g += '<text x="'+(x0-4)+'" y="'+((y0+y1)/2+3)+'" text-anchor="end" font-size="8" fill="#9a9384">0</text>';
+  g += '<text x="'+(x0-4)+'" y="'+(y1+3)+'" text-anchor="end" font-size="8" fill="#9a9384">−2</text>';
   g += '<path d="'+pts+'" fill="none" stroke="#e6c8bd" stroke-width="1.6"/>';
   g += '<circle cx="'+X(m).toFixed(1)+'" cy="'+Y(dot).toFixed(1)+'" r="4.5" fill="#b23a1e"/>';
   g += '</svg>';
@@ -1173,7 +1242,7 @@ renderDot();
   g += '<line x1="'+x0+'" y1="'+y0+'" x2="'+x0+'" y2="'+y1+'" stroke="#ded9cc" stroke-width="1"/>';
   g += '<line x1="'+x0+'" y1="'+y1+'" x2="'+(W-24)+'" y2="'+y1+'" stroke="#ded9cc" stroke-width="1"/>';
 
-  [[1,'#b23a1e','θ = 1（快，十几步绕一圈）'],[0.01,'#2f6b4f','θ = 0.01（慢，几百步才绕一圈）']].forEach(function(cfg){
+  [[1,'#b23a1e','θ = 1（快，约 6 步绕一圈）'],[0.01,'#2f6b4f','θ = 0.01（慢，约 628 步绕一圈）']].forEach(function(cfg){
     var th = cfg[0], pts = '';
     for (var t=0;t<=maxT;t+=0.25){
       pts += (t===0?'M':'L') + X(t).toFixed(1) + ',' + Y(Math.cos(t*th)).toFixed(1);
@@ -1182,7 +1251,7 @@ renderDot();
   });
 
   /* 图例放在底部 */
-  [[1,'#b23a1e','θ = 1（快，十几步绕一圈）'],[0.01,'#2f6b4f','θ = 0.01（慢，几百步才绕一圈）']].forEach(function(cfg, i){
+  [[1,'#b23a1e','θ = 1（快，约 6 步绕一圈）'],[0.01,'#2f6b4f','θ = 0.01（慢，约 628 步绕一圈）']].forEach(function(cfg, i){
     var ly = y1 + 20 + i*18;
     g += '<line x1="'+(x0+6)+'" y1="'+ly+'" x2="'+(x0+28)+'" y2="'+ly+'" stroke="'+cfg[1]+'" stroke-width="2.4"/>';
     g += '<text x="'+(x0+36)+'" y="'+(ly+3)+'" font-size="9" fill="'+cfg[1]+'">'+cfg[2]+'</text>';
