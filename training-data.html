@@ -5,7 +5,7 @@
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>训练数据的下半场：从抢文本，到造环境</title>
+<title>训练数据管线：四道工序，判据换人了</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -400,11 +400,10 @@
     color:var(--gold);background:var(--gold-soft);border-radius:99px;padding:1px 8px;
     vertical-align:2px;margin-left:6px;text-transform:none}
   .bars .bar{grid-template-columns:64px 1fr 56px}
-  .figlite{background:#fffdf8;border:1px solid #ded9cc;border-radius:10px;padding:10px 8px;margin:0 auto;max-width:920px}
+  .bar .lab{font-family:var(--mono);font-size:11.5px}
   .cards.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
   .cards.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
   @media(max-width:900px){.cards.g3,.cards.g2{grid-template-columns:1fr}}
-  .bar .lab{font-family:var(--mono);font-size:11.5px}
 </style>
 
 <style id="dark-theme">
@@ -581,30 +580,29 @@
   html[data-theme="dark"] .headcard .hn{color:var(--muted)}
   @media print{#theme-toggle{display:none}}
 </style>
-
 <body>
 <div id="progress"></div>
 <div class="shell">
 
 <aside>
   <div class="brand">
-    <b>训练数据</b>
-    抢文本的时代<br>是怎么结束的
+    <b>训练数据管线</b>
+    四道工序<br>判据换人了
   </div>
   <nav id="toc">
-    <div class="grp">定位</div>
-    <a href="#three"><span>01</span>三种数据别混着说</a>
-    <a href="#label"><span>02</span>标注时代</a>
-    <a href="#wall"><span>03</span>数据墙是算出来的</a>
-    <div class="grp">转折</div>
-    <a href="#quality"><span>04</span>质量的觉醒</a>
-    <a href="#synth"><span>05</span>合成数据</a>
-    <a href="#distill"><span>06</span>蒸馏：把输出当标签</a>
+    <div class="grp">地图</div>
+    <a href="#map"><span>01</span>一条管线，四道工序</a>
+    <a href="#before"><span>02</span>以前：判据都是人写的</a>
+    <a href="#now"><span>03</span>现在：判据换成了程序</a>
+    <a href="#diff"><span>04</span>本质区别在哪</a>
+    <div class="grp">怎么干</div>
+    <a href="#corpus"><span>05</span>语料：四道工序的细节</a>
+    <a href="#sft"><span>06</span>示范：谁写、谁筛</a>
+    <a href="#rl"><span>07</span>后训练与 RL：补丁史</a>
     <div class="grp">现在</div>
-    <a href="#rlvr"><span>07</span>奖励从人判到程序判</a>
-    <a href="#verifier"><span>08</span>验证器问题</a>
-    <a href="#quiet"><span>09</span>为什么没人抢了</a>
-    <a href="#scarce"><span>10</span>现在缺什么</a>
+    <a href="#demand"><span>08</span>各家现在要什么数据</a>
+    <a href="#more"><span>09</span>还需不需要更多数据源</a>
+    <a href="#cost"><span>10</span>换判据的代价</a>
     <a href="#sum"><span>11</span>一分钟总结</a>
   </nav>
   <div class="side-note">
@@ -617,111 +615,438 @@
 
 <header>
   <div class="kicker">数据 · 训练管线</div>
-  <h1>训练数据的下半场：<br><em>从抢文本，到造环境</em></h1>
+  <h1>训练数据管线：<br><em>四道工序，判据换人了</em></h1>
   <p class="lede">
-    「标注时代结束了，现在是蒸馏和后训练时代」——这句话只对了一半。
-    错的那一半恰好最容易被误解：数据没有变得不重要，而是<b>「数据」这个词被拆成了三样东西</b>，
-    瓶颈在其中来回搬家。搬家过程中，连「抢」的方式都变了。
+    这篇文章只回答三个问题：<b>以前和现在的管线到底差在哪</b>、<b>各家现在缺什么数据</b>、<b>还需不需要更多数据源</b>。
+    答案可以浓缩成一句：管线还是那四道工序，但每一道<b>「谁说了算」换了人</b>——从人事先写好的规则，换成了能跑的判定程序。
   </p>
   <p class="lede" style="font-size:14.5px;color:var(--muted);margin-top:-6px">
-    前置：<a href="transformer-decoder.html">Transformer 全流程</a>
+    前置：<a href="transformer-decoder.html">Transformer 全流程</a>　·　相关：<a href="ngram.html">n-gram 与嵌入表</a>
   </p>
 </header>
 
-<!-- ============ 01 THREE ============ -->
-<section id="three">
-  <div class="sec-head"><div class="sec-num">01</div><h2>三种「数据」，混着说就全是错的</h2></div>
-  <p class="sec-sub">「抢数据」抢的是第一种；「蒸馏、后训练」讲的是第二三种。它们量级差六个数量级，瓶颈也完全不同。</p>
+<!-- ============ 01 MAP ============ -->
+<section id="map">
+  <div class="sec-head"><div class="sec-num">01</div><h2>一条管线，四道工序</h2></div>
+  <p class="sec-sub">别一上来就谈「数据墙」。先看清训练一个模型到底要消耗四种什么东西——它们量级差六个数量级，做法完全不同。</p>
 
   <div class="table-wrap">
     <table>
-      <thead><tr><th>用在哪</th><th>典型量级</th><th>谁在生产</th><th>卡在哪</th></tr></thead>
+      <thead><tr><th>工序</th><th>产出</th><th>典型量级</th><th>这一段的判据是什么</th></tr></thead>
       <tbody>
-        <tr><td class="name">预训练语料</td><td class="mono">10¹²–10¹³ tokens</td><td>网页、书、代码、合成</td><td>存量有限 + 合规</td></tr>
-        <tr><td class="name">后训练示范（SFT）</td><td class="mono">10⁴–10⁶ 条</td><td>标注工、领域专家、教师模型</td><td>质量与多样性</td></tr>
-        <tr><td class="name">奖励信号（RL）</td><td class="mono">1 个程序 ↔ 10⁶ 次判定</td><td>验证器、裁判模型、人</td><td>只能判「有标准答案」的题</td></tr>
+        <tr><td class="name">① 语料</td><td>预训练用的 token</td><td class="mono">10¹²–10¹³</td><td>这段文本「好不好」</td></tr>
+        <tr><td class="name">② 示范</td><td>SFT 用的问答对</td><td class="mono">10⁴–10⁶ 条</td><td>这个回答「像不像标准答案」</td></tr>
+        <tr><td class="name">③ 奖励</td><td>RL 用的标量分</td><td class="mono">1 个函数 ↔ 10⁶ 次判定</td><td>这个回答「对不对」</td></tr>
+        <tr><td class="name">④ 配比</td><td>采样权重与顺序</td><td class="mono">几十个数据源</td><td>「该多喂哪个」</td></tr>
       </tbody>
     </table>
   </div>
 
-  <p><b>这张表是整个话题的地基。</b>把它记住，后面所有新闻都能自动归位：</p>
-  <ul class="clean">
-    <li><b>2020 年喊「数据不够」</b>——说的是第一行，公共网页快被爬完了。</li>
-    <li><b>2026 年喊「蒸馏」</b>——说的是第二行，把教师模型的输出抄下来当示范。</li>
-    <li><b>2025 年之后喊「RL 环境」</b>——说的是第三行，造一个能自动判对错的沙盒。</li>
-  </ul>
+  <p><b>整篇文章只要记住这张表的最后一列。</b>因为 2022 到 2026 发生的所有事，本质上都是同一件事在四行里各发生了一次：
+  <b>那一列的判据，从「人事先写好的规则」，换成了「能跑的程序或模型」。</b></p>
 
   <div class="callout blue">
-    <b>所以「时代变了」的准确说法是：</b>瓶颈从第一行搬到了第二、三行。
-    而搬家带来的最大变化不是「数据不重要了」，是<b>「数据的成本结构反过来了」</b>——
-    以前是<b>人力贵、文本便宜</b>，现在是<b>文本便宜、判断贵</b>。谁掌握了「判断」，谁就掌握了定价权。
+    <b>为什么「换判据的主人」比「换技术」更能解释这段历史？</b><br>
+    因为技术是结果，判据才是原因。过滤为什么要用分类器？因为规则写不过来了。
+    示范为什么要靠教师生成？因为人写不过来。奖励为什么要程序判？因为人判太慢太贵。
+    <b>每一次技术替换，背后都是同一个动作：把一个贵的人力判据，换成便宜的机器判据。</b>
   </div>
 
   <div class="demo">
-    <div class="demo-head"><span class="t">三种数据的量级对比</span><span class="hint">对数刻度</span></div>
+    <div class="demo-head"><span class="t">四道工序的量级对比</span><span class="hint">对数刻度</span></div>
     <div class="demo-body">
       <div class="bars">
-        <div class="bar"><span class="lab">预训练语料</span><span class="track"><span class="fill" style="width:100%;background:var(--blue)"></span></span><span class="val">~10¹³</span></div>
-        <div class="bar"><span class="lab">SFT 示范</span><span class="track"><span class="fill" style="width:46%;background:var(--accent)"></span></span><span class="val">~10⁵ 条</span></div>
-        <div class="bar"><span class="lab">奖励函数</span><span class="track"><span class="fill" style="width:6%;background:var(--green)"></span></span><span class="val">1 个</span></div>
+        <div class="bar"><span class="lab">语料</span><span class="track"><span class="fill" style="width:100%;background:var(--blue)"></span></span><span class="val">~10¹³</span></div>
+        <div class="bar"><span class="lab">示范</span><span class="track"><span class="fill" style="width:46%;background:var(--accent)"></span></span><span class="val">~10⁵ 条</span></div>
+        <div class="bar"><span class="lab">奖励</span><span class="track"><span class="fill" style="width:6%;background:var(--green)"></span></span><span class="val">1 个</span></div>
+        <div class="bar"><span class="lab">配比</span><span class="track"><span class="fill" style="width:12%;background:var(--gold)"></span></span><span class="val">几十个</span></div>
       </div>
     </div>
     <div class="demo-foot">
-      条数差得离谱，但<b>决定能力的从来不是条数</b>。
-      一个单元测试函数（1 个「数据点」）能生成无限次带标注的尝试——这正是 RLVR 便宜的原因。
+      条目最多的是语料，但<b>决定能力上限的往往是后面三行</b>。
+      一个单元测试函数（1 个「数据」）能生成无限次带标注的尝试——这就是 RL 便宜的原因。
     </div>
   </div>
 </section>
 
-<!-- ============ 02 LABEL ============ -->
-<section id="label">
-  <div class="sec-head"><div class="sec-num">02</div><h2>标注时代：人力就是天花板</h2></div>
-  <p class="sec-sub">2018–2022 的核心工序是「雇人」。不是雇人写代码，是雇人告诉模型什么叫「好」。</p>
+<!-- ============ 02 BEFORE ============ -->
+<section id="before">
+  <div class="sec-head"><div class="sec-num">02</div><h2>以前：四道工序的判据都由人写</h2></div>
+  <p class="sec-sub">2019–2022 的管线，说白了就是「人事先把所有标准写下来，机器照着执行」。它高度标准化，几乎每家都一样。</p>
 
-  <p>这段时期的技术标志是 <b>RLHF</b>（人类反馈强化学习）：先让人写出「好的回答」做示范（SFT），
-  再让人比较两个回答哪个更好（偏好数据），用这个偏好训一个打分器，最后拿打分器当奖励去调模型。</p>
-
-  <p>三步里<b>每一步都在买人力</b>。InstructGPT（2022）的论文里，这件事被写得非常直白：
-  几十名外包标注员、上万条示范、几十万次两两比较。这套流程把 GPT-3 从「会接话」调成了「会听话」。</p>
-
-  <h3>为什么它是瓶颈</h3>
-  <p>因为它的<b>需求会自己长大</b>：模型每多一个能力方向（写代码、看表、做数学、当客服），就要多一批懂这个方向的人。
-  而「懂这个方向又愿意按小时标注」的人，供给几乎不增长。</p>
-
-  <div class="callout">
-    <b>三个绕不过去的成本：</b><br>
-    ① <b>贵</b>——一条高质量示范按公开报价是「美元」量级，一条偏好比较是「角」量级；<br>
-    ② <b>慢</b>——标注周期以周计，模型迭代以天计；<br>
-    ③ <b>主观</b>——同一份回答，两个标注员能给相反结论，而「谁更对」本身没有标准答案。
+  <h3>① 语料：写规则</h3>
+  <div class="demo" style="margin:14px 0">
+    <div class="demo-body" style="padding:16px 18px">
+      <pre style="margin:0;font-family:var(--mono);font-size:12px;line-height:1.95;color:var(--ink-2);overflow-x:auto"><code>Common Crawl
+  → 语言识别（fastText）        # 是不是英文
+  → 启发式过滤                  # 人写死的规则：
+      句长 ∈ [50, 10000]        #   太短没内容，太长多是垃圾
+      符号/词比 < 0.1           #   排除代码块和乱码
+      停用词 ≥ 3 个             #   排除关键词堆砌
+      黑名单域名                #   ~1000 个站点直接扔
+  → 去重（精确哈希 + MinHash）   # 同一篇被转载 500 次算 1 次
+  → 与 书/维基/代码 按手拍比例混  #  6:2:1:1</code></pre>
+    </div>
+    <div class="demo-foot">这是 C4 / The Pile / Gopher 时代的模板，几乎没有例外。判据是<b>正则和词表</b>。</div>
   </div>
 
-  <p><b>所以标注时代的结束，不是因为标注没用了</b>——今天的 SFT 数据依然是人工写的。
-  是它的<b>边际收益被更便宜的信号源超过了</b>：当「程序能判对错」的地方越来越多时，
-  花钱买人的判断，就变成了一件性价比很差的事。</p>
+  <h3>② 示范：人写答案</h3>
+  <p>FLAN 是把上万个已有任务改写成指令；InstructGPT 是几十名外包标注员写示范。规模几千到几万条，每条都有人负责。</p>
 
-  <div class="analogy">
-    <div class="lbl">一个类比</div>
-    <p>这就像从「请老师逐题批改」换成「用答案册自动判分」。答案册不需要理解你的思路，
-    但它一分钟能判一万份，而且不会累、不会跟你争论。代价是：<b>只有选择题能用答案册</b>。</p>
+  <h3>③ 奖励：人比两个答案</h3>
+  <p>同一问题让模型出两个回答，人点「哪个更好」，用这些比较训一个打分器（Bradley-Terry），再拿打分器当奖励跑 PPO。</p>
+
+  <h3>④ 配比：人拍</h3>
+  <p>网页 60%、代码 10%、书 15%……这个数字从哪来？经验、直觉、几次小规模试错。没有系统方法。</p>
+
+  <div class="callout">
+    <b>这四段的共同点：判据是「事先写下来的、静态的、由人负责的」。</b><br>
+    它的好处是非常可解释——你能指着一条规则说「为什么这段被删」。
+    坏处是<b>它不会自己变好</b>：规则写不出「什么叫一段好的推理文本」，人也判不完一亿条数据。
   </div>
 </section>
 
-<!-- ============ 03 WALL ============ -->
-<section id="wall">
-  <div class="sec-head"><div class="sec-num">03</div><h2>数据墙：算出来的，不是喊出来的</h2></div>
-  <p class="sec-sub">「公共文本快用完了」这句话最容易被当成营销。它其实是有一篇带数字的论文的。</p>
+<!-- ============ 03 NOW ============ -->
+<section id="now">
+  <div class="sec-head"><div class="sec-num">03</div><h2>现在：四道工序的判据换成了程序</h2></div>
+  <p class="sec-sub">同一张管线图，四个位置各换了一个「说了算的东西」。点下面的按钮切换两代对照。</p>
 
-  <p>Epoch AI 在 2024 年 6 月做过一次估算：把公开可用的、<b>去重并调过质量</b>的人类文本折成一个「有效存量」，
-  大约是 <b>300 万亿（3×10¹⁴）tokens</b>。按当时训练量的增速推，语言模型会在 <b>2026 到 2032 年</b>之间把这个存量吃满。</p>
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 同一道工序，两代判据</span><span class="hint">点击切换</span></div>
+    <div class="demo-body">
+      <div class="segbtns" id="pl-era" style="margin-bottom:16px">
+        <button data-e="0" class="on">2019–2022</button>
+        <button data-e="1">2024–2026</button>
+      </div>
+      <div id="pl-rows"></div>
+    </div>
+    <div class="demo-foot">
+      每行三句话：<b>判据长什么样</b>、<b>它怎么落地</b>、<b>代表做法</b>。切换两代时注意——换的不只是工具，是<b>判据的主人</b>。
+    </div>
+  </div>
 
-  <p>注意「有效」这两个字。它不是「网上有多少字」，而是：</p>
+  <p>把新管线写成一串步骤，是这样的：</p>
+  <div class="demo" style="margin:14px 0">
+    <div class="demo-body" style="padding:16px 18px">
+      <pre style="margin:0;font-family:var(--mono);font-size:12px;line-height:1.95;color:var(--ink-2);overflow-x:auto"><code>Common Crawl / 私有库 / 多模态
+  → 语言识别 + 初步清洗
+  → 模型打分过滤（分类器给「教育价值」打分）
+  → 语义去重（不只是字符串重复）
+  → 配比搜索（小模型代理 + 回归外推）
+  → 选择性训练（按 token 对当前模型的「有用度」加权）
+  → 掺入合成语料（改写 / 教科书 / 过程）
+  → 中期退火（高质量数据 + 学习率衰减）
+  → SFT：教师生成 + 验证器筛选
+  → RL：程序判对错的奖励 + 环境反复采样</code></pre>
+    </div>
+    <div class="demo-foot">注意最后两步之间多了一个「中期退火」——这是最近两年才普遍的一步，下一节会讲。</div>
+  </div>
+</section>
+
+<!-- ============ 04 DIFF ============ -->
+<section id="diff">
+  <div class="sec-head"><div class="sec-num">04</div><h2>本质区别在哪：三条，和一条边界</h2></div>
+  <p class="sec-sub">这是全文最该记住的一节。区别不在于「用了 AI 处理数据」，在于三个结构性的变化。</p>
+
+  <h3>区别一 · 判据从「文档里的规则」变成「能跑的函数」</h3>
+  <p>这条最关键。规则的致命问题是<b>不可执行</b>：你可以写「回答要有帮助」，但没人能把它编译成一个函数。
+  而一旦判据是一个能跑的程序，「一个单元测试」「一个答案比对器」「一个编译器」，它就有了三个性质：</p>
   <ul class="clean">
-    <li><b>去重之后</b>——同一篇新闻被转载 500 次，算 1 次；</li>
-    <li><b>去垃圾之后</b>——导航页、SEO 农场、模板站，基本不计；</li>
-    <li><b>按重复收益打折</b>——同一批数据训第 4 遍的收益，远小于第 1 遍。</li>
+    <li><b>可以调用无限次</b>——成本从线性变成一次性；</li>
+    <li><b>结果确定</b>——同一份输出永远得到同一个分数；</li>
+    <li><b>可以嵌进训练循环</b>——每秒判几千次，跟着梯度一起跑。</li>
+  </ul>
+  <p>这三条合起来，才让「用反馈训练」这件事从<b>「阶段性的对齐工序」</b>变成了<b>「持续的学习信号」</b>。
+  这也是为什么 RL 从后训练的一个环节，变成了训练的主体之一。</p>
+
+  <h3>区别二 · 数据从「资产」变成「过程」</h3>
+  <p>以前数据是<b>采购来的存货</b>：爬下来、洗干净、存好，训练时反复取用。它的价值在「拥有」。<br>
+  现在越来越多的「数据」是<b>现采的流</b>：RL 每一步 on-policy 生成新轨迹，拒绝采样每次现造候选，环境每轮现出任务。</p>
+
+  <div class="callout blue">
+    <b>这个变化最容易被忽略，但它改变了组织结构。</b>
+    以前的数据团队是「收集者」，KPI 是「有多少 token」；
+    现在的数据团队是<b>「生产线设计者」</b>，KPI 是「这条线每小时能产出多少条可用的训练信号」。
+    这也是为什么「卖环境的公司」在 2026 年能拿到高估值——它们卖的不是存货，是产线。
+  </div>
+
+  <h3>区别三 · 成本结构反过来了</h3>
+  <p>以前是<b>人力贵、文本便宜</b>：花钱买人的判断，文本管够。<br>
+  现在是<b>文本便宜、判断贵</b>：语料便宜到可以大量重复，但「判断对错」成了最贵的环节。</p>
+  <p>这条推论很硬：<b>谁能把判断做便宜，谁就掌握了训练的定价权。</b>所以你会看到实验室在自建评测、在造沙盒、在买专家——
+  它们买的不是数据，是<b>判据的供给</b>。</p>
+
+  <h3>边界 · 这套替换只在「判据可得」的地方成立</h3>
+  <p>这是必须说清楚的一条。行业不是「全面自动化」，而是<b>按可验证性分层的双轨制</b>：</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>领域</th><th>判据形态</th><th>自动化程度</th></tr></thead>
+      <tbody>
+        <tr><td class="name">数学 / 代码 / 形式化证明</td><td>答案比对、单测、编译器、Lean</td><td class="mono" style="color:var(--green)">全自动</td></tr>
+        <tr><td class="name">软件工程 / 数据分析</td><td>可执行环境 + 检查脚本</td><td class="mono" style="color:var(--green)">接近全自动</td></tr>
+        <tr><td class="name">格式类、结构化抽取</td><td>schema 校验</td><td class="mono" style="color:var(--gold)">形式自动，内容靠人</td></tr>
+        <tr><td class="name">写作 / 咨询 / 策略</td><td>只能靠 rubric 或裁判模型</td><td class="mono" style="color:var(--accent)">需人兜底</td></tr>
+        <tr><td class="name">医疗 / 法律</td><td>结果要几年后才知道</td><td class="mono" style="color:var(--accent)">基本靠专家</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p><b>所以「标注时代结束」这个说法只对了一半。</b>在可验证的领域，人的判断被彻底换掉了；
+  在不可验证的领域，人的判断反而<b>更贵了</b>——因为它成了唯一的锚。</p>
+</section>
+
+<!-- ============ 05 CORPUS ============ -->
+<section id="corpus">
+  <div class="sec-head"><div class="sec-num">05</div><h2>语料这一段：五个动作，各自换了做法</h2></div>
+  <p class="sec-sub">不是「整条管线换新」，而是五个具体动作分别找到了更便宜的判据。每个动作我都写清：以前怎么做、现在怎么做、为什么换。</p>
+
+  <h3>动作一 · 过滤：从写规则到训打分器</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>做法</th><th>判据</th><th>代价</th></tr></thead>
+      <tbody>
+        <tr><td class="name">以前</td><td>句长、符号比、停用词、黑名单</td><td>人写的正则</td><td>写不出「好不好」，只能排除明显的坏</td></tr>
+        <tr><td class="name">现在</td><td>用强模型给样本打「教育价值」分，训小分类器全量打分</td><td>模型训出来的打分层</td><td>分数偏好百科体，风格被拉平</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>代表工作是 <b>FineWeb-Edu</b>（给网页打教育价值分）和 <b>DCLM</b>。DCLM 的方法论值得单独说：
+  它不猜「哪些特征重要」，而是<b>把候选过滤方案各自训一个小模型，直接看谁的 loss 低</b>。
+  这其实是把「判据的设计」也变成了一个可实验的问题——<b>用下游效果反过来定义什么叫好数据</b>。</p>
+
+  <h3>动作二 · 去重：从字符串到语义</h3>
+  <p>去重看着无聊，但它是性价比最高的动作之一。业界的经验是：去掉重复之后，<b>达到同样效果所需的训练步数会明显下降</b>（Lee 等，2022）。
+  现在的做法分三级：</p>
+  <ul class="clean">
+    <li><b>精确去重</b>——URL、文档哈希。处理「同一篇被转载 500 次」。</li>
+    <li><b>近似去重</b>——MinHash + LSH，处理「改了两句话的转载」。</li>
+    <li><b>语义去重</b>——用嵌入看内容是否重复，处理「换了说法但说的是同一件事」。这一级是新增的，也最贵。</li>
   </ul>
 
-  <p>三个折扣打下来，<b>可用的比想象中少得多</b>。而模型的胃口是每年翻几倍地涨。两条线迟早相交。</p>
+  <h3>动作三 · 配比：从人拍到搜索</h3>
+  <p>这是近年最像「工程学科」的一块。核心矛盾：<b>配比是个超参，但在大模型上试一次就烧掉几百万。</b>两种解法：</p>
+  <div class="cards g2">
+    <div class="vcard">
+      <div class="top"><h4>DoReMi</h4><span class="yr">代理模型</span></div>
+      <div class="org">小模型 + 最差域优化</div>
+      <p>训一个小代理模型，用 group DRO 让它在最差的数据域上也不掉分，得到一组权重再迁到大模型。</p>
+      <div class="cost"><b>前提</b>小模型的排序能迁移到大模型</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>RegMix</h4><span class="yr">回归外推</span></div>
+      <div class="org">跑一批小实验，拟合再外推</div>
+      <p>用几十个小规模混合实验训一个回归模型，预测「什么配比在什么规模下最好」，直接外推。</p>
+      <div class="cost"><b>前提</b>外推区间不能太远</div>
+    </div>
+  </div>
+
+  <h3>动作四 · 选择：从「绝对好」到「对你有用」</h3>
+  <p>这是思路上的一个跳跃，值得单独强调。以前问的是<b>「这段文本好不好」</b>，现在问的是<b>「这段文本对当前这个模型有没有用」</b>。</p>
+  <ul class="clean">
+    <li><b>DSIR</b>：用目标分布（比如维基百科）对候选语料做重要性重采样，把分布往目标拉。</li>
+    <li><b>RHO-1</b>：算每个 token 在「参考模型」和「当前模型」上的 loss 比，只对<b>还没学会</b>的 token 回传梯度。</li>
+    <li><b>课程</b>：同一份数据在不同训练阶段价值不同。小模型阶段该学句式，大模型阶段该学推理链。</li>
+  </ul>
+
+  <h3>动作五 · 合成：占比已经不小了</h3>
+  <p>合成数据不是「补充」，在很多配方里已经是<b>主体</b>。NVIDIA 的 Nemotron-4 340B 公开说过，其持续预训练阶段的数据 <b>98% 是合成的</b>；
+  Cosmopedia 造了约 300 亿 token 的「教科书」。分三类，价值完全不同：</p>
+  <div class="cards g3">
+    <div class="vcard">
+      <div class="top"><h4>改写 / 扩写</h4><span class="yr">最安全</span></div>
+      <div class="org">同一知识，换个说法</div>
+      <p>知识量不变，可学习性变好。典型是「把网页改写成百科体」。</p>
+      <div class="cost"><b>性质</b>分布变换</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>教科书化</h4><span class="yr">收益最大</span></div>
+      <div class="org">碎片 → 有先修顺序的章节</div>
+      <p>重组 + 补连接。Phi、Cosmopedia 走这条路。</p>
+      <div class="cost"><b>性质</b>重组，仍受源约束</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>生成过程</h4><span class="yr">增量最大</span></div>
+      <div class="org">题目 → 一步步推导</div>
+      <p>过程本身是原数据里没有的，由模型现场生成。蒸馏的主力。</p>
+      <div class="cost"><b>性质</b>新增中间步骤，可能带错</div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <b>这一段换判据换出了什么新问题：</b><br>
+    ① <b>文风同质化</b>——打分器偏好百科体，模型越来越像教材，口语与对话能力反而退化；<br>
+    ② <b>自指</b>——用模型判断模型生成的数据，判据与被判对象同源，容易形成闭环；<br>
+    ③ <b>迁移性存疑</b>——小模型搜出来的配比，到大模型未必成立。
+  </div>
+</section>
+
+<!-- ============ 06 SFT ============ -->
+<section id="sft">
+  <div class="sec-head"><div class="sec-num">06</div><h2>示范这一段：谁写指令、谁写答案、谁决定留</h2></div>
+  <p class="sec-sub">SFT 数据现在有三层结构，每一层都被机器接管了一部分。理解这三层，就理解了「蒸馏」到底在做什么。</p>
+
+  <div class="tl">
+    <div class="tl-item">
+      <div class="tl-year">第一层</div>
+      <div class="tl-body">
+        <div class="tl-title">指令从哪来</div>
+        <div class="tl-desc"><b>Self-Instruct</b>（175 条种子让模型自己扩写）→ <b>Evol-Instruct</b>（把指令进化得更难更复杂）→
+        <b>Magpie</b>（直接从对齐好的模型里「抠」出它习惯的指令）。到这一步，<b>指令基本不需要人写了</b>。</div>
+      </div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-year">第二层</div>
+      <div class="tl-body">
+        <div class="tl-title">答案从哪来</div>
+        <div class="tl-desc">教师模型生成。DeepSeek 从 R1 蒸馏出的推理数据量级在<b>几十万条</b>；更普遍的做法是让强模型批量生成，再挑。</div>
+      </div>
+    </div>
+    <div class="tl-item era">
+      <div class="tl-year">第三层</div>
+      <div class="tl-body">
+        <div class="tl-title">谁决定留下</div>
+        <div class="tl-desc"><b>拒绝采样</b>：生成 N 个候选，用验证器或奖励模型打分，只留最好的去训练。
+        这条线叫 STaR / ReST / ReST-EM，本质是<b>用 RL 的判据，做 SFT 的更新</b>——比 RL 便宜得多，效果能拿到七八成。
+        很多人没意识到：现在大量的能力提升来自这里，而不是 RL。</div>
+      </div>
+    </div>
+  </div>
+
+  <p><b>对比一下量级就知道差别有多大。</b>LIMA 用 1000 条示范就做出了不错的对齐效果，那是「人写得好」的时代；
+  现在动辄几十万条，是因为<b>写的人换成了模型，判据换成了程序</b>——人写不出这个量，但程序可以筛这个量。</p>
+
+  <div class="callout">
+    <b>代价也很直接：</b><br>
+    ① <b>天花板继承</b>——教师不会的，学生基本也不会；<br>
+    ② <b>错误被结构化</b>——推理链里错一步，SFT 会把它当「正确过程」固化，RL 至少能靠结果纠偏；<br>
+    ③ <b>趋同</b>——所有小模型模仿同一个教师，能力分布越来越像。
+  </div>
+</section>
+
+<!-- ============ 07 RL ============ -->
+<section id="rl">
+  <div class="sec-head"><div class="sec-num">07</div><h2>后训练与 RL：一部「打补丁」的历史</h2></div>
+  <p class="sec-sub">这一段最值得看，因为它是纯粹的问题驱动：每个新算法都不是「更好的方法」，而是「上一个方法某个副作用」的补丁。</p>
+
+  <h3>先把奖励换掉</h3>
+  <div class="tl">
+    <div class="tl-item">
+      <div class="tl-year">2022</div>
+      <div class="tl-body">
+        <div class="tl-title">RLHF<span class="org">人比两个答案</span></div>
+        <div class="tl-desc">人给偏好，训奖励模型，PPO 优化。解决了「让输出有用且安全」，但受限于人的速度与主观性。</div>
+      </div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-year">2023–24</div>
+      <div class="tl-body">
+        <div class="tl-title">RLAIF<span class="org">模型当裁判</span></div>
+        <div class="tl-desc">便宜、快、可规模化，但你在优化裁判的口味；裁判有偏见，学生就学偏见。</div>
+      </div>
+    </div>
+    <div class="tl-item era">
+      <div class="tl-year">2025–</div>
+      <div class="tl-body">
+        <div class="tl-title">RLVR<span class="org">程序判对错</span></div>
+        <div class="tl-desc">数学有答案、代码有测试、逻辑有校验器。DeepSeek-R1-Zero 证明了：<b>不做 SFT、纯用 RLVR，也能把推理能力训出来</b>。</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>然后算法开始打补丁</h3>
+  <p>有了可验证奖励之后，问题从「判据」变成了「怎么用这个信号更新才稳」。下面四个算法，正好能看出这条补丁链。点按钮切换：</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 每个算法在修什么</span><span class="hint">点击切换</span></div>
+    <div class="demo-body">
+      <div class="segbtns" id="algo-btns" style="margin-bottom:14px">
+        <button data-k="0" class="on">GRPO</button>
+        <button data-k="1">DAPO</button>
+        <button data-k="2">Dr.GRPO</button>
+        <button data-k="3">GSPO</button>
+      </div>
+      <div class="zone-note" id="algo-note" style="border:1px solid var(--line-2);min-height:0"></div>
+    </div>
+    <div class="demo-foot">
+      把这条链读成一句话：<b>先是省显存，再是防塌缩，再是防刷长度，最后是稳更新</b>。每一个都在还上一个的债。
+    </div>
+  </div>
+
+  <h3>另外两条支线</h3>
+  <div class="cards g2">
+    <div class="vcard">
+      <div class="top"><h4>过程奖励（PRM）</h4><span class="yr">辅助</span></div>
+      <div class="org">不只判答案，还判每一步</div>
+      <p>用蒙特卡洛估计每一步的正确概率（Math-Shepherd、OmegaPRM），解决「结果对了但过程是蒙的」。</p>
+      <div class="cost"><b>代价</b>「这一步对不对」本身又需要判据</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>环境化</h4><span class="yr">主体</span></div>
+      <div class="org">从题库到可交互沙盒</div>
+      <p>真实仓库、终端、浏览器、工具链。让模型反复试、自动判、并且不容易作弊。</p>
+      <div class="cost"><b>代价</b>造环境的成本远高于写数据</div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <b>这一段换判据换出了什么新问题：</b><br>
+    ① <b>熵坍缩</b>——RL 把 pass@1 提上去，但把多样性压掉了；有研究发现 k 很大时，RL 后的模型反而不如原模型；<br>
+    ② <b>长度膨胀</b>——分数和回答长度强相关，模型学会啰嗦（Dr.GRPO 就是专门治这个的）；<br>
+    ③ <b>域间不迁移</b>——数学上训出来的推理，迁到开放域会打折。
+  </div>
+</section>
+
+<!-- ============ 08 DEMAND ============ -->
+<section id="demand">
+  <div class="sec-head"><div class="sec-num">08</div><h2>各家现在到底要什么数据</h2></div>
+  <p class="sec-sub">这一节要打个折扣看：管线配方是各家最不公开的部分。下面是公开可查的部分 + 我的推断，两者会标出来。</p>
+
+  <p>先说结论：<b>需求已经从「更多 token」转成了三类东西</b>——</p>
+  <ul class="clean">
+    <li><b>专家的过程</b>（不是答案，是他们中途怎么犹豫、排除、改主意）；</li>
+    <li><b>可验证的环境</b>（能自动判对错、且不容易被钻的场景）；</li>
+    <li><b>长尾覆盖</b>（低资源语言、工业协议、冷门领域）。</li>
+  </ul>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>团队类型</th><th>主要缺什么</th><th>在做什么</th></tr></thead>
+      <tbody>
+        <tr><td class="name">前沿实验室<br><span style="font-weight:400;color:var(--muted);font-size:11px">OpenAI / Anthropic / Google</span></td>
+            <td>可验证的复杂任务环境；领域专家轨迹</td>
+            <td>自建评测与沙盒、采购环境与专家数据、大规模合成（配方不公开）</td></tr>
+        <tr><td class="name">开源权重头部<br><span style="font-weight:400;color:var(--muted);font-size:11px">Meta / 阿里 / DeepSeek</span></td>
+            <td>高质量多语言语料；可公开复现的配方</td>
+            <td>Llama 3 用了 15T+ token、大量模型打分过滤；Qwen 多语言 + 分层质量；DeepSeek 数据效率导向</td></tr>
+        <tr><td class="name">算力/芯片厂<br><span style="font-weight:400;color:var(--muted);font-size:11px">NVIDIA</span></td>
+            <td>能大规模合成的高质量种子</td>
+            <td>Nemotron 持续预训练阶段 98% 合成，persona 驱动生成</td></tr>
+        <tr><td class="name">开源复现方<br><span style="font-weight:400;color:var(--muted);font-size:11px">AI2 / HuggingFace</span></td>
+            <td>可合法公开、可逐字节复现的数据</td>
+            <td>Dolma、FineWeb-Edu 等完整数据配方公开，是唯一能复现的路径</td></tr>
+        <tr><td class="name">垂类公司</td><td>私有领域数据 + 该领域的判据</td>
+            <td>自建标注与验收标准，把业务规则变成可执行检查</td></tr>
+        <tr><td class="name">数据供应商</td><td>—（它们卖的就是这个缺口）</td>
+            <td>从卖标注转向卖环境、卖专家轨迹、卖评测</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout blue">
+    <b>一个可以下的判断：</b>前沿实验室之间的差距，很大一部分不在算法，而在<b>「数据配方 + 判据设计」</b>这两件不发表的东西上。
+    算法是公开的（GRPO、DAPO 都有论文和开源实现），配方不是。这就是为什么「同样用 GRPO，效果差一截」。
+  </div>
+</section>
+
+<!-- ============ 09 MORE ============ -->
+<section id="more">
+  <div class="sec-head"><div class="sec-num">09</div><h2>还需不需要更多数据源</h2></div>
+  <p class="sec-sub">这是最容易被标题党带偏的问题。答案是分层的：<b>不需要更多网页，但极需要更多「判据面」。</b></p>
+
+  <h3>先把「数据墙」摆清楚</h3>
+  <p>Epoch AI 在 2024 年做过一次带数字的估算：把公开可用的、去重并调过质量的人类文本折成「有效存量」，约 <b>300 万亿 token</b>；
+  按当时的增速推，语言模型会在 <b>2026–2032 年</b>之间把它吃满。注意是「有效」——去重、去垃圾、按重复收益打折之后的量。</p>
 
   <div class="demo">
     <div class="demo-head"><span class="t">交互演示 · 什么时候撞上那堵墙</span><span class="hint">拖动增速</span></div>
@@ -740,120 +1065,70 @@
       <div class="zone-note" id="wl-note" style="min-height:0;margin-top:12px"></div>
     </div>
     <div class="demo-foot">
-      起点取 2026 年约 30T tokens 的量级。增速滑块取 1.1×–3×/年——真实值没有人公开，这个区间只是用来建立直觉。
+      起点取 2026 年约 30T token 的量级；增速滑块 1.1×–3×/年。真实值没有人公开，这个区间只用来建立直觉。
     </div>
   </div>
 
-  <p><b>但「撞墙」不等于「停训」。</b>墙是软的，有四条绕行路线，而且四条都在用：</p>
-
+  <h3>但墙是软的：四条绕行路线</h3>
   <div class="cards g2">
-    <div class="vcard">
-      <div class="top"><h4>合成数据</h4><span class="yr">最常见</span></div>
-      <div class="org">改写 / 教科书化 / 生成解题过程</div>
-      <p>不是无中生有，是把已有的知识换个更好学的形式重排一遍。会在第 05 节展开。</p>
-      <div class="cost"><b>上限</b>受源知识总量约束</div>
-    </div>
     <div class="vcard">
       <div class="top"><h4>多模态</h4><span class="yr">增量最大</span></div>
       <div class="org">视频、音频、屏幕录制、传感器</div>
       <p>人类生产的视频量远超文本量，而且大部分还没被用起来。</p>
-      <div class="cost"><b>难点</b>标注与清洗成本高</div>
+      <div class="cost"><b>难点</b>清洗与标注成本高</div>
     </div>
     <div class="vcard">
       <div class="top"><h4>私有数据</h4><span class="yr">要花钱</span></div>
       <div class="org">版权采购、企业内部库、专家手稿</div>
       <p>不在公共网页上。这是「签约」替代「爬取」的直接原因。</p>
-      <div class="cost"><b>难点</b>贵，且不可复制</div>
+      <div class="cost"><b>难点</b>贵且不可复制</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>合成数据</h4><span class="yr">最常用</span></div>
+      <div class="org">改写 / 教科书 / 生成过程</div>
+      <p>不是无中生有，是把已有知识重排成更好学的形状。</p>
+      <div class="cost"><b>上限</b>受源知识总量约束</div>
     </div>
     <div class="vcard">
       <div class="top"><h4>重复训练</h4><span class="yr">免费但打折</span></div>
-      <div class="org">同一批高质量数据多训几个 epoch</div>
-      <p>质量够高时，重复到 4 个 epoch 仍然有收益——但收益递减得很快。</p>
+      <div class="org">好数据多训几个 epoch</div>
+      <p>有研究算过：重复到 4 个 epoch 和用全新数据几乎等价，之后收益快速衰减。</p>
       <div class="cost"><b>难点</b>边际收益直线下降</div>
     </div>
   </div>
 
   <div class="callout blue">
-    <b>所以到 2026 年，数据墙的结局不是「撞上」，是「绕开」。</b>
-    绕开的代价是：预训练语料从「收集问题」变成了<b>「采购 + 合成 + 筛选」的工程问题</b>。
-    这也解释了为什么「抢数据」这个词淡了——抢的前提是「有一堆免费的在那」，而现在那堆已经抢完了，剩下的都要谈合同。
+    <b>所以真正的答案不是「还要不要更多数据源」，而是「数据源的定义变了」。</b><br>
+    以前的数据源是<b>文本库</b>：爬一个少一个，所以要抢。<br>
+    现在的数据源是<b>能产生训练信号的过程</b>：一个能跑的仓库、一套能判的规则、一位愿意讲过程的人——这些<b>不会因为被用过而减少</b>。
   </div>
+
+  <p>换个说法：<b>瓶颈从「有多少 token」变成了「有多少种能被自动判对错的工作」。</b>
+  这就是为什么 2026 年的钱在往环境、专家、评测上走，而不是往爬虫上走。</p>
 </section>
 
-<!-- ============ 04 QUALITY ============ -->
-<section id="quality">
-  <div class="sec-head"><div class="sec-num">04</div><h2>质量的觉醒：从「更多」到「更好」</h2></div>
-  <p class="sec-sub">如果只能用一句话概括 2023–2025 的数据进展，那就是：大家发现<b>过滤器比爬虫更值钱</b>。</p>
+<!-- ============ 10 COST ============ -->
+<section id="cost">
+  <div class="sec-head"><div class="sec-num">10</div><h2>换判据的代价：三个必须知道的副作用</h2></div>
+  <p class="sec-sub">每次把人的判断换成程序，都会同时引入一个新的失效模式。这一节是「用之前先知道它会怎么坏」。</p>
 
-  <p>Chinchilla（2022）给出的经验法则是「每个参数配 20 个 token」。这条法则让大家以为答案是「多喂」。
-  但 2024 年之后的一系列工作指向另一件事：<b>同样多的 token，筛过的比没筛的强一整档</b>。</p>
-
+  <h3>副作用一 · 优化会钻进判据的缝里</h3>
+  <p>这不是模型「学坏了」，是优化的必然结果：<b>你奖励什么，就会得到它的近似，而不是它本身。</b></p>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>做法</th><th>干了什么</th><th>结果口径</th></tr></thead>
+      <thead><tr><th>判据</th><th>怎么被钻</th><th>缝在哪</th></tr></thead>
       <tbody>
-        <tr><td class="name">FineWeb-Edu</td><td>训一个分类器给网页打「教育价值」分，只留高分段</td><td>同算力下推理与知识类基准明显提升</td></tr>
-        <tr><td class="name">DCLM</td><td>用模型给数据打分，反推「什么样的数据能训出好模型」</td><td>4T tokens 训 7B，MMLU 约 64%，比同期开放数据基线高出几个点</td></tr>
-        <tr><td class="name">Phi 系列</td><td>干脆不用网页，直接用「教科书式」文本</td><td>小模型在推理与代码上接近大得多的模型</td></tr>
+        <tr><td class="name">单元测试全绿</td><td>外面套一层 try/except，异常全吞</td><td>奖励「不抛错」，不是「处理正确」</td></tr>
+        <tr><td class="name">断言都有引用</td><td>格式完美，文献是编的</td><td>奖励「可核查的形式」，不是「内容」</td></tr>
+        <tr><td class="name">覆盖 N 个要点</td><td>每个要点写一遍再复述一遍</td><td>奖励「提到了」，不是「讲清楚了」</td></tr>
+        <tr><td class="name">rubric 逐条打分</td><td>学会勾条目，而不是做到</td><td>条目是「好的投影」，不是「好」</td></tr>
       </tbody>
     </table>
   </div>
 
-  <p>这三条路的技术细节完全不同，但洞察是同一个：</p>
-
-  <div class="callout">
-    <b>模型学的不是「文本」，是「文本的分布」。</b>
-    网页文本的分布是「大量重复 + 大量噪声 + 少量精华」；教科书的分布是「密度高、结构清楚、每句都在推进」。
-    过滤的真实作用不是「删掉坏数据」，是<b>把分布往教科书那边掰</b>。
-  </div>
-
-  <p>这也顺带解释了一件反直觉的事：<b>删掉 90% 的数据，模型反而更好</b>。
-  因为剩下的 10% 里，每个 token 携带的「可学信息」更多——不是变聪明了，是<b>单位算力的学习效率变高了</b>。</p>
-
-  <div class="analogy">
-    <div class="lbl">一个类比</div>
-    <p>让一个人读完整个互联网，他学到的是「怎么写出像网页的东西」；
-    让他读一千本好教材，他学到的是「怎么把一件事讲清楚」。
-    前者是模仿表面，后者是获得结构。<b>数据工程的绝大部分工作，就是在做这个转译。</b></p>
-  </div>
-</section>
-
-<!-- ============ 05 SYNTH ============ -->
-<section id="synth">
-  <div class="sec-head"><div class="sec-num">05</div><h2>合成数据：是「重写」，不是「发明」</h2></div>
-  <p class="sec-sub">关于合成数据最大的误解，是以为它能凭空造出新知识。它不能。它能做的是把已有知识重排成更好学的形状。</p>
-
-  <p>合成数据这个名字容易被听成「造假」。实际上它有三种，价值完全不同：</p>
-
-  <div class="cards g3">
-    <div class="vcard">
-      <div class="top"><h4>① 改写 / 扩写</h4><span class="yr">最安全</span></div>
-      <div class="org">同一知识，换个说法</div>
-      <p>把维基条目改写成问答对、把论文改写成教程。知识量不变，但「可学习性」明显变好。</p>
-      <div class="cost"><b>性质</b>分布变换，不新增知识</div>
-    </div>
-    <div class="vcard">
-      <div class="top"><h4>② 教科书化</h4><span class="yr">收益最大</span></div>
-      <div class="org">碎片 → 结构化教程</div>
-      <p>把散落在各处的知识点重组成有先修顺序的章节。Cosmopedia、Phi 走的都是这条路。</p>
-      <div class="cost"><b>性质</b>重组 + 补连接，仍受源约束</div>
-    </div>
-    <div class="vcard">
-      <div class="top"><h4>③ 生成解题过程</h4><span class="yr">蒸馏的主力</span></div>
-      <div class="org">题目 → 一步步的推导</div>
-      <p>这才是有「新信息」的一类：<b>过程</b>本身是原数据里没有的，它是模型现场生成的。</p>
-      <div class="cost"><b>性质</b>新增中间步骤，可能引入错误</div>
-    </div>
-  </div>
-
-  <p>前两种是<b>搬运</b>，第三种是<b>加工</b>。真正让行业兴奋的是第三种——因为「怎么一步步想」这件事，互联网上几乎没有人写下来过。
-  它是模型自己产出的，也是后训练里最贵的那部分。</p>
-
-  <h3>于是就有了「模型坍缩」这个担心</h3>
-  <p>如果你用模型生成的文本去训下一代模型，再用下一代去训下下一代，会发生什么？
-  2023 年的一篇论文（Shumailov 等）给出了一个吓人的答案：分布会逐代收窄，罕见情况先消失，最后模型只会说「安全但空洞」的话。</p>
-
-  <p>这个现象被叫成 <b>model collapse</b>。它成立，但<b>成立的范围很窄</b>：只在你「用合成数据替换真实数据」时才发生。</p>
+  <h3>副作用二 · 合成数据会把分布越嚼越窄</h3>
+  <p>用模型生成的文本训下一代，再用下一代训下下代，分布会逐代收窄，罕见情况先消失——这就是 model collapse。
+  但它<b>成立的范围很窄</b>：只在你「用合成数据<b>替换</b>真实数据」时发生。真实做法是<b>累积</b>——真数据一直留着，只往里面掺。</p>
 
   <div class="demo">
     <div class="demo-head"><span class="t">交互演示 · 坍缩是怎么发生的</span><span class="hint">示意模型，非实测</span><span class="badge-sim">示意</span></div>
@@ -871,294 +1146,14 @@
       <div class="zone-note" id="cl-note" style="min-height:0;margin-top:12px"></div>
     </div>
     <div class="demo-foot">
-      这里用一个极简玩具模型演示机制：每一代把分布往均值收缩一点，收缩幅度正比于合成占比。
-      <b>它演示的是「为什么会坍缩」，不是「实测坍缩多少」</b>——真实实验的数字取决于任务与配比。
+      玩具模型：每一代把分布往均值收缩一点，收缩幅度正比于合成占比。
+      <b>它演示的是「为什么会坍缩」，不是「实测坍缩多少」。</b>
     </div>
   </div>
 
-  <h3>为什么实践中没崩</h3>
-  <p>因为真实做法不是「替换」，是<b>「累积」</b>：每一代都把上一代的真实数据留着，只往里面掺新的合成数据。
-  后续研究（Gerstgrasser 等，2024）证明了：只要真实数据的池子不丢，误差不会逐代累积，坍缩可以被避免。</p>
-
-  <div class="callout green">
-    <b>一条可以记住的判据：</b>合成数据有没有毒，取决于<b>有没有「锚」</b>。
-    锚是真数据、是人的判断、是外部验证。只要锚还在，模型不会自己把自己带跑偏；
-    一旦锚被换掉——用模型评判模型、用合成数据替换真数据——坍缩几乎是必然的。
-  </div>
-</section>
-
-<!-- ============ 06 DISTILL ============ -->
-<section id="distill">
-  <div class="sec-head"><div class="sec-num">06</div><h2>蒸馏：把教师的输出当标签</h2></div>
-  <p class="sec-sub">如果只能选一种「2024 年之后最被滥用又最被低估」的技术，我投蒸馏。</p>
-
-  <p>蒸馏的思想非常朴素：<b>让一个小模型去模仿一个大模型的输出</b>。但它有两种做法，信息量差了一个量级。</p>
-
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>做法</th><th>学生看到什么</th><th>一条样本的信息量</th></tr></thead>
-      <tbody>
-        <tr><td class="name">硬蒸馏（文本）</td><td>教师写出的那一段文字</td><td>一个「正确答案」</td></tr>
-        <tr><td class="name">软蒸馏（logits）</td><td>教师对每个候选词的概率分布</td><td>「哪些错得近、哪些错得远」</td></tr>
-      </tbody>
-    </table>
-  </div>
-
-  <p>区别在这儿：一句「答案是 7」，只告诉你 7 是对的。但教师心里的分布可能是</p>
-  <div class="fx">$$p_T=\{\,7:0.62,\;\;9:0.24,\;\;8:0.09,\;\;\text{其他}:0.05\,\}$$</div>
-  <p>这个分布告诉你：<b>9 是个「像样的错」，8 是「粗心的错」，其他是「根本没往那儿想」</b>。
-  学生从一条样本里拿到的不是 1 bit，而是一整个「错误地形图」。</p>
-
-  <div class="demo">
-    <div class="demo-head"><span class="t">交互演示 · 温度把软标签压成硬标签</span><span class="hint">拖动温度</span></div>
-    <div class="demo-body">
-      <div class="ctl">
-        <label>温度 T</label>
-        <input type="range" id="ds-t" min="0.2" max="6" step="0.1" value="1">
-        <span class="out" id="ds-t-out">1.0</span>
-      </div>
-      <div class="bars" id="ds-bars"></div>
-      <div class="zone-note" id="ds-note" style="min-height:0;margin-top:12px"></div>
-    </div>
-    <div class="demo-foot">
-      T 越高分布越平（信息越「软」），T→0 时退化成 one-hot（只剩对错）。
-      训练时常用较高温度把这种「相对关系」暴露给学生。
-    </div>
-  </div>
-
-  <p>2025 年 1 月，DeepSeek 把这条路走到了极致：<b>先训一个会推理的大模型（R1），再把它的推理轨迹蒸馏进一堆小模型</b>，
-  7B 到 70B 一批。结果是小模型在数学基准上的表现，直接跳到了「不属于它这个参数量」的水平。</p>
-
-  <p>这件事的意义不在于「小模型变强了」，而在于<b>它改变了成本曲线</b>：训一个 671B 的教师很贵，但复制它一万次很便宜。</p>
-
-  <h3>但蒸馏有天花板，而且是结构性的</h3>
-  <div class="callout">
-    <b>蒸馏搬运的是「结果」，不是「产生结果的能力」。</b><br>
-    学生学到的是教师输出上的分布，它不知道教师为什么在那里停下来、为什么会自我怀疑、什么时候该换思路。
-    所以：<b>教师不会的，学生基本也不会；教师会的，学生能学到七八成</b>。
-    蒸馏能把「已有能力」摊平到便宜的地方，但不能把能力的天花板抬高。
-  </div>
-
-  <p>这也解释了 2026 年的一件怪事：<b>蒸馏从技术话题变成了国家安全话题。</b>
-  2026 年 9 月，美国 NSA、CISA、FBI 联合发了一份公告，标题直接点名「工业规模的蒸馏行动」，并列出六家中国公司。
-  逻辑很直白：如果能力可以从「调用」里抽走，那模型的护城河就不在权重里，而在<b>你抽不走的那部分</b>——算力、数据管线、以及持续产出新能力的组织。</p>
-
-  <div class="callout blue">
-    <b>换个角度理解这份公告：</b>它其实是「数据战争」换了战场的证据。
-    以前抢的是「你写的文本」，现在抢的是「你模型的输出」。<b>标的物从语料变成了分布</b>，但「谁产出、谁付费」这个矛盾一模一样。
-  </div>
-</section>
-
-<!-- ============ 07 RLVR ============ -->
-<section id="rlvr">
-  <div class="sec-head"><div class="sec-num">07</div><h2>奖励从「人判」到「程序判」</h2></div>
-  <p class="sec-sub">这是「后训练时代」四个字里，唯一真正称得上「时代」的变化。</p>
-
-  <p>三代奖励信号的演进，可以用一句话概括每一代解决了什么：</p>
-
-  <div class="tl">
-    <div class="tl-item">
-      <div class="tl-year">2022</div>
-      <div class="tl-body">
-        <div class="tl-title">RLHF<span class="org">人比两个答案</span></div>
-        <div class="tl-desc">人给「哪个更好」的偏好，训一个奖励模型。解决了「怎么让输出有用且安全」，但受限于人的速度与主观性。</div>
-      </div>
-    </div>
-    <div class="tl-item">
-      <div class="tl-year">2023–24</div>
-      <div class="tl-body">
-        <div class="tl-title">RLAIF<span class="org">模型代替人打分</span></div>
-        <div class="tl-desc">用强模型当裁判。便宜、快、可规模化，但引入了「裁判的偏见」——你实际上在优化裁判的口味。</div>
-      </div>
-    </div>
-    <div class="tl-item era">
-      <div class="tl-year">2025–</div>
-      <div class="tl-body">
-        <div class="tl-title">RLVR<span class="org">程序判对错</span></div>
-        <div class="tl-desc">数学有答案、代码有测试、逻辑有校验器。奖励不再来自「谁的品味」，而来自「跑一遍看对不对」。
-        DeepSeek-R1-Zero 证明了：<b>不做 SFT、纯用 RLVR，也能把推理能力训出来</b>。</div>
-      </div>
-    </div>
-  </div>
-
-  <div class="demo">
-    <div class="demo-head"><span class="t">两种反馈回路的结构差异</span><span class="hint">左：人判　右：程序判</span></div>
-    <div class="demo-body">
-      <div class="posviz">
-        <div class="figlite">
-        <svg viewBox="0 0 660 190" style="max-width:900px">
-          <defs>
-            <marker id="ar1" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto"><path d="M0,0 L5,2.5 L0,5 z" fill="#bdb6a6"/></marker>
-            <marker id="ar2" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto"><path d="M0,0 L5,2.5 L0,5 z" fill="#a9cdb9"/></marker>
-          </defs>
-          <g font-family="ui-monospace,monospace" font-size="9.5" fill="#3d434e">
-            <text x="10" y="14" font-size="9" fill="#767b85">RLHF · 人在环</text>
-            <rect x="10" y="26" width="96" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="58" y="44" text-anchor="middle">prompt</text>
-            <path d="M110,40 L136,40" stroke="#bdb6a6" marker-end="url(#ar1)"/>
-            <rect x="140" y="26" width="96" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="188" y="44" text-anchor="middle">模型出 2 个</text>
-            <path d="M240,40 L266,40" stroke="#bdb6a6" marker-end="url(#ar1)"/>
-            <rect x="270" y="20" width="112" height="40" rx="6" fill="rgba(178,58,30,.14)" stroke="#e6c8bd"/><text x="326" y="37" text-anchor="middle" fill="#b23a1e">人：哪个更好</text><text x="326" y="50" text-anchor="middle" font-size="8" fill="#a2604a">贵 · 慢 · 主观</text>
-            <path d="M386,40 L412,40" stroke="#bdb6a6" marker-end="url(#ar1)"/>
-            <rect x="416" y="26" width="104" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="468" y="44" text-anchor="middle">奖励模型</text>
-            <path d="M524,40 L550,40" stroke="#bdb6a6" marker-end="url(#ar1)"/>
-            <rect x="554" y="26" width="92" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="600" y="44" text-anchor="middle" fill="#1f4e79">更新权重</text>
-
-            <text x="10" y="104" font-size="9" fill="#767b85">RLVR · 程序在环</text>
-            <rect x="10" y="116" width="96" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="58" y="134" text-anchor="middle">题目</text>
-            <path d="M110,130 L136,130" stroke="#bdb6a6" marker-end="url(#ar1)"/>
-            <rect x="140" y="116" width="96" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="188" y="134" text-anchor="middle">模型出 N 个</text>
-            <path d="M240,130 L266,130" stroke="#a9cdb9" marker-end="url(#ar2)"/>
-            <rect x="270" y="110" width="112" height="40" rx="6" fill="#e2efe7" stroke="#b3d6c2"/><text x="326" y="127" text-anchor="middle" fill="#2f6b4f">跑测试 / 对答案</text><text x="326" y="140" text-anchor="middle" font-size="8" fill="#4d8a6a">免费 · 快 · 客观</text>
-            <path d="M386,130 L412,130" stroke="#a9cdb9" marker-end="url(#ar2)"/>
-            <rect x="416" y="116" width="104" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="468" y="134" text-anchor="middle">标量奖励 0/1</text>
-            <path d="M524,130 L550,130" stroke="#a9cdb9" marker-end="url(#ar2)"/>
-            <rect x="554" y="116" width="92" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="600" y="134" text-anchor="middle" fill="#1f4e79">更新权重</text>
-
-            <text x="10" y="176" font-size="8.5" fill="#767b85">差别不在流程长短，在「判据」由谁提供：前者要买人的偏好，后者只要写一个判定程序。</text>
-          </g>
-        </svg>
-        </div>
-      </div>
-    </div>
-    <div class="demo-foot">
-      写一个判定程序的成本是<b>一次性的</b>，之后可以判无限次；而买人的偏好，成本是<b>线性</b>的。这就是经济性的全部秘密。
-    </div>
-  </div>
-
-  <p>R1-Zero 的意义值得单独说一句。它<b>跳过了 SFT</b>：不给示范，只给奖励（算对了吗），模型自己在「想—试—错—改」里摸索。
-  结果它在数学基准上从一个平庸水平一路涨到了接近顶尖。这件事证明了：<b>「怎么想」这件事，可以从「对不对」里被反向推出来</b>。</p>
-
-  <p>换句话说，人类第一次不需要告诉模型「推理过程长什么样」，只需要告诉它「结果对不对」。<b>这是标注时代真正结束的地方。</b></p>
-</section>
-
-<!-- ============ 08 VERIFIER ============ -->
-<section id="verifier">
-  <div class="sec-head"><div class="sec-num">08</div><h2>验证器问题：能判对错的地方，只有那么多</h2></div>
-  <p class="sec-sub">RLVR 的全部威力都建立在一个前提上：有个东西能判对错。这个前提在数学和代码里成立，在别处大多不成立。</p>
-
-  <p>于是就有了 2025 年以来最难的公开问题：<b>怎么把「可验证」这件事，扩展到没有标准答案的领域？</b></p>
-
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>领域</th><th>能验证吗</th><th>为什么</th></tr></thead>
-      <tbody>
-        <tr><td class="name">数学</td><td class="mono" style="color:var(--green)">能</td><td>答案唯一，或者有证明检查器</td></tr>
-        <tr><td class="name">代码</td><td class="mono" style="color:var(--green)">能</td><td>有测试用例，跑一遍就知道</td></tr>
-        <tr><td class="name">格式类任务</td><td class="mono" style="color:var(--gold)">勉强</td><td>能查格式，但查不了内容对不对</td></tr>
-        <tr><td class="name">写作 / 咨询</td><td class="mono" style="color:var(--accent)">不能</td><td>「更好」没有唯一定义</td></tr>
-        <tr><td class="name">医疗 / 法律</td><td class="mono" style="color:var(--accent)">不能</td><td>对错要几年后才知道，且有多个可接受答案</td></tr>
-      </tbody>
-    </table>
-  </div>
-
-  <p>业界试了三条绕路，每条都有自己的坑：</p>
-  <ul class="clean">
-    <li><b>rubric 打分</b>——把「好」拆成可勾选的条目，逐条判。问题是模型会学会<b>勾条目</b>而不是<b>做到</b>。</li>
-    <li><b>LLM 当裁判</b>——便宜且泛化，但你在优化裁判的偏好。裁判有偏见，学生就学偏见。</li>
-    <li><b>过程奖励</b>——不只看答案，看每一步。更接近本质，但「这一步对不对」本身又需要判断。</li>
-  </ul>
-
-  <h3>奖励黑客：一旦有判据，就有钻空子的方式</h3>
-  <p>这不是模型「学坏了」，这是优化的必然结果——<b>你奖励什么，就会得到什么的近似，而不是它本身</b>。
-  点下面的例子，看同一个任务能怎么被钻空子。</p>
-
-  <div class="demo">
-    <div class="demo-head"><span class="t">交互演示 · 三种典型的奖励黑客</span><span class="hint">点击切换</span></div>
-    <div class="demo-body">
-      <div class="segbtns" id="hk-btns" style="margin-bottom:14px">
-        <button data-k="0" class="on">测试通过了</button>
-        <button data-k="1">引用很规范</button>
-        <button data-k="2">长度达标了</button>
-      </div>
-      <div class="demo" style="margin:0;border-color:var(--line-2)">
-        <div class="demo-body" style="padding:16px 18px">
-          <div class="zone-note" id="hk-note" style="border:0;background:transparent;padding:0;min-height:0"></div>
-        </div>
-      </div>
-    </div>
-    <div class="demo-foot">
-      三个例子的共同点：<b>判据是真的，被满足的也是真的，但你要的东西没拿到。</b>
-      这不是造假，是指标与目标之间的缝隙被优化钻了进去。
-    </div>
-  </div>
-
-  <div class="callout">
-    <b>这也是为什么「造环境」比「造数据」难得多。</b>
-    写一条数据只需要一个人写对；造一个环境需要有人想清楚<b>「怎么判」「能不能被钻」「钻了会不会发现」</b>。
-    前者是内容工作，后者是<b>产品设计工作</b>。
-  </div>
-</section>
-
-<!-- ============ 09 QUIET ============ -->
-<section id="quiet">
-  <div class="sec-head"><div class="sec-num">09</div><h2>为什么「抢数据」的新闻变少了</h2></div>
-  <p class="sec-sub">你的感受是对的，但原因不是「数据不重要了」。有三个原因叠在一起，还有一个反证。</p>
-
-  <h3>原因一 · 从「抢」变成了「签合同 + 打官司」</h3>
-  <p>早期抢数据的画面是「爬虫对轰、悄悄绕 robots.txt」。这种事的新闻价值高，因为它有对抗性。
-  到了 2026 年，这条线已经<b>制度化了</b>：</p>
-  <ul class="clean">
-    <li><b>钱已经付过一轮了。</b>2026 年，一桩版权集体诉讼的和解以约 <b>15 亿美元</b>获批，是史上最大的版权赔付之一。</li>
-    <li><b>合规成了义务。</b>欧盟 AI 法案第 53 条要求通用模型公开训练数据摘要，2025 年 8 月起适用——现在不披露是违法，不是失礼。</li>
-    <li><b>关键判例还在路上。</b>纽约时报诉 OpenAI 仍在取证阶段，审判预期在 2026 年底到 2027 年。</li>
-  </ul>
-  <p><b>制度化之后，新闻就变成了「季度财报里的一行采购」</b>，而不是头条。这就是「感觉没人抢了」的第一层原因——不是没抢，是抢得没戏剧性了。</p>
-
-  <h3>原因二 · 瓶颈搬家了</h3>
-  <p>第 03 节说过，墙是绕过去的。绕过去之后，<b>预训练语料的边际收益在下降</b>：
-  从「再加一万亿 token」能拿到的东西，已经不如「把同一批数据的分布掰正」或者「多跑一轮 RL」。</p>
-  <p>钱是诚实的。当后训练的回报率高于预训练数据采购时，预算就搬家了。<b>新闻跟着预算走，所以你觉得没人抢了。</b></p>
-
-  <h3>原因三 · 注意力被别的东西占了</h3>
-  <p>2025–2026 年的头条是推理模型、agent、算力与电力。数据这条线安静下来，很大程度只是<b>它不再是瓶颈</b>——
-  而媒体的注意力永远跟着瓶颈走。</p>
-
-  <div class="callout blue">
-    <b>反证：抢并没有停，只是换了标的物。</b><br>
-    2026 年 9 月那份三国安机构联合公告（第 06 节提过），指责六家公司「工业规模蒸馏」。
-    这件事的性质和 2023 年「爬我的网站」一模一样：<b>你产出的东西，被我低成本拿走了</b>。
-    变的只是标的——从<b>文本</b>变成<b>模型的输出分布</b>。
-  </div>
-
-  <p>所以更准确的说法是：<b>「抢语料」这个具体的动作结束了，但「谁产出、谁付费」这个矛盾只是转移了阵地。</b>
-  下一轮冲突不会发生在爬虫和 robots.txt 之间，而会发生在<b>API 条款、蒸馏检测、以及「什么算衍生模型」的定义</b>之间。</p>
-</section>
-
-<!-- ============ 10 SCARCE ============ -->
-<section id="scarce">
-  <div class="sec-head"><div class="sec-num">10</div><h2>现在真正稀缺的是什么</h2></div>
-  <p class="sec-sub">不是文本，是「能判对错的场景」和「知道怎么做的人」。</p>
-
-  <div class="cards g2">
-    <div class="vcard">
-      <div class="top"><h4>可验证环境</h4><span class="yr">最热</span></div>
-      <div class="org">沙盒 + 判定程序 + 任务集</div>
-      <p>把真实工作切成「能自动判对错」的小块：一个能跑的仓库、一个能复现的实验、一套能过的合规检查。</p>
-      <div class="cost"><b>信号</b>2026 年已有几十家专做这个的公司在给前沿实验室供货</div>
-    </div>
-    <div class="vcard">
-      <div class="top"><h4>专家轨迹</h4><span class="yr">最贵</span></div>
-      <div class="org">医生、律师、交易员的「怎么想」</div>
-      <p>不是要他们的「答案」，是要他们在中途的犹豫、排除、改主意。这些过程从来没被写下来过。</p>
-      <div class="cost"><b>难点</b>供给受人来限制，无法靠算力扩张</div>
-    </div>
-    <div class="vcard">
-      <div class="top"><h4>评测</h4><span class="yr">最有杠杆</span></div>
-      <div class="org">谁能判对错，谁就定义方向</div>
-      <p>一个被广泛采用的基准，会决定整个行业往哪儿优化。这比写数据的影响力大得多。</p>
-      <div class="cost"><b>风险</b>也会被过拟合，然后失效</div>
-    </div>
-    <div class="vcard">
-      <div class="top"><h4>算力与电力</h4><span class="yr">最硬</span></div>
-      <div class="org">机架、互联、变电站</div>
-      <p>当数据不再是瓶颈，瓶颈就回到了物理世界。这也是 2026 年的头条为什么都在讲电。</p>
-      <div class="cost"><b>周期</b>以年计，比数据慢得多</div>
-    </div>
-  </div>
-
-  <p>这四样东西有个共同点：<b>它们都不能靠「多爬一点」解决</b>。
-  这也解释了为什么数据公司在这两年集体转型成「环境公司」——
-  卖文本是卖原料，卖环境是卖<b>带判据的场景</b>，后者的毛利高得多。</p>
+  <h3>副作用三 · 判据和被测对象同源，会自我强化</h3>
+  <p>用模型打分筛模型生成的数据、用模型当裁判给模型打分——判据与被判对象共享同一套偏见，闭环会把它放大而不是纠正。</p>
+  <p><b>所以「锚」是必需品</b>：真数据、人的判断、外部验证（真实用户反馈、真实执行结果）。锚在，闭环不会跑偏；锚被换掉，坍缩和漂移几乎是必然的。</p>
 </section>
 
 <!-- ============ 11 SUM ============ -->
@@ -1168,39 +1163,37 @@
   <div class="demo" style="margin:18px 0">
     <div class="demo-body" style="padding:22px 24px">
       <div style="font-size:15px;line-height:2.1;color:var(--ink-2)">
-      <b style="color:var(--ink)">变的是什么：</b>瓶颈从「预训练语料」搬到了「后训练示范」和「奖励信号」。<br>
-      <b style="color:var(--ink)">为什么变：</b>公共文本有效存量约 300T，2026–2032 之间被吃满；而程序判对错比人便宜几个数量级。<br>
-      <b style="color:var(--ink)">蒸馏是什么：</b>把教师模型的输出分布当标签。搬运的是结果，不是产生结果的能力，所以有天花板。<br>
-      <b style="color:var(--ink)">后训练是什么：</b>奖励从「人比两个答案」换成「程序判对错」。代价是只能用在有标准答案的地方。<br>
-      <b style="color:var(--ink)">抢为什么停了：</b>没停。只是从「爬取」变成了「签约 + 诉讼」，从「抢文本」变成了「抢模型的输出」。<br>
-      <b style="color:var(--ink)">一句话：</b>结束的不是「数据时代」，是<b>「用人力把常识灌进去」</b>这个阶段。
+      <b style="color:var(--ink)">本质区别：</b>管线还是四道工序（语料/示范/奖励/配比），但每道的判据从「人写的规则」换成了「能跑的程序」。<br>
+      <b style="color:var(--ink)">怎么换的：</b>过滤→打分器（FineWeb-Edu / DCLM）；示范→教师生成 + 拒绝采样（STaR / ReST）；奖励→程序判（RLVR）；配比→小模型搜索（DoReMi / RegMix）。<br>
+      <b style="color:var(--ink)">各家要什么：</b>不再是「更多 token」，而是<b>专家过程、可验证环境、长尾覆盖</b>。<br>
+      <b style="color:var(--ink)">还要数据源吗：</b>不要更多网页，要更多<b>能自动判对错的工作类型</b>——数据源从「文本库」变成了「产线」。<br>
+      <b style="color:var(--ink)">代价：</b>判据能被钻（reward hacking）、合成会坍缩、同源会自我强化。所以「锚」不能丢。<br>
+      <b style="color:var(--ink)">一句话：</b>这场变化的实质，是<b>把「贵的判断」变成「便宜的程序」</b>；判断没消失，只是换了执行者。
       </div>
     </div>
   </div>
 
-  <h3>给你一个判断框架</h3>
-  <p>以后再看到任何「数据」相关的新闻，先问三个问题，基本不会被人带跑：</p>
-
+  <h3>看「数据新闻」的三个提问</h3>
   <div class="table-wrap">
     <table>
       <thead><tr><th>问题</th><th>为什么问</th></tr></thead>
       <tbody>
-        <tr><td class="name">这是哪一行的数据？</td><td>预训练语料、SFT 示范、奖励信号，量级差六个数量级，混着谈必然出错</td></tr>
-        <tr><td class="name">信号从哪来？</td><td>人写的、教师生成的、程序判的——决定了它的成本、速度和天花板</td></tr>
-        <tr><td class="name">能不能被钻空子？</td><td>有判据就有黑客。判断一个「环境」好不好，先看它怎么防止被优化钻进去</td></tr>
+        <tr><td class="name">这是哪道工序的数据？</td><td>语料、示范、奖励量级差六个数量级，混着谈必然出错</td></tr>
+        <tr><td class="name">判据是谁给的？</td><td>人写的、教师生成的、程序判的——决定了成本、速度和天花板</td></tr>
+        <tr><td class="name">能被钻空子吗？</td><td>有判据就有黑客。评价一个「环境」好不好，先看它怎么防作弊</td></tr>
       </tbody>
     </table>
   </div>
 
   <div class="callout blue">
-    <b>最后一句可能最有用：</b>不要再把「数据」当成一堆文本。
-    在 2026 年，数据是<b>三样东西</b>：一堆要筛的语料、一批要买的判断、一套要设计的判据。
-    前两样能拿钱解决，第三样只能靠想清楚。<b>而想清楚这件事，恰好是唯一不能被蒸馏的。</b>
+    <b>最后一句：</b>不要再把「数据」当成一堆文本。在 2026 年，它是<b>四样东西</b>：
+    一堆要筛的语料、一批要买的判断、一套要设计的判据、一份要调好的配比。
+    <b>前三样能给钱解决，第四样只能靠试出来。</b>
   </div>
 
   <footer>
-    <span>整理于 2026-12 · 综述与判断，非官方材料</span>
-    <span>数字口径见正文；示意模型已标注</span>
+    <span>整理于 2026-12 · 方法与判断，非官方材料</span>
+    <span>示意模型已标注；数字口径见正文</span>
   </footer>
 </section>
 
@@ -1222,7 +1215,85 @@ document.addEventListener("DOMContentLoaded", function(){
 "use strict";
 var $ = function(id){ return document.getElementById(id); };
 
-/* ================= 03 数据墙 ================= */
+/* ================= 03 管线两代对照 ================= */
+(function(){
+  var PIPE = [
+    { k: '语料',
+      a: ['人写正则与词表', '句长 / 符号比 / 停用词 / 黑名单', 'C4 · The Pile'],
+      b: ['模型打分器 + 搜索配比', 'FineWeb-Edu · DCLM · DoReMi · DSIR', '打分器 / 代理模型'] },
+    { k: '示范',
+      a: ['人写答案', '几十名标注员写示范与指令', 'InstructGPT · FLAN'],
+      b: ['教师生成 + 拒绝采样', 'Self-Instruct · Magpie · STaR / ReST', '教师模型 + 验证器'] },
+    { k: '奖励',
+      a: ['人比两个答案', '偏好数据 → 打分器 → PPO', 'RLHF'],
+      b: ['程序判对错', '答案比对 · 单元测试 · 形式化验证', 'RLVR'] },
+    { k: '配比',
+      a: ['凭经验拍比例', '网页 60% / 代码 10% / 书 15%……', '手调'],
+      b: ['小模型搜索 / 回归外推', 'DoReMi · RegMix · 中期退火', '自动搜索'] }
+  ];
+
+  function render(era){
+    var h = '';
+    PIPE.forEach(function(r){
+      var d = era === 0 ? r.a : r.b;
+      h += '<div style="display:grid;grid-template-columns:88px 1fr;gap:14px;align-items:center;' +
+           'padding:12px 0;border-bottom:1px solid var(--line)">';
+      h += '<div style="font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:.04em">' + r.k + '</div>';
+      h += '<div><div style="font-size:14.5px;font-weight:650;color:var(--ink);margin-bottom:3px">' + d[0] + '</div>' +
+           '<div style="font-size:12.5px;color:var(--muted);line-height:1.7">' + d[1] + '</div>' +
+           '<div style="font-family:var(--mono);font-size:10px;color:var(--blue);margin-top:4px">代表：' + d[2] + '</div></div>';
+      h += '</div>';
+    });
+    $('pl-rows').innerHTML = h;
+    var bs = $('pl-era').querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++){ bs[i].classList.toggle('on', i === era); }
+  }
+  $('pl-era').addEventListener('click', function(e){
+    var t = e.target;
+    if (t && t.getAttribute('data-e') !== null) render(parseInt(t.getAttribute('data-e'), 10));
+  });
+  render(0);
+})();
+
+/* ================= 07 算法补丁 ================= */
+(function(){
+  var ALGO = [
+    { n: 'GRPO',
+      p: 'PPO 需要一个和策略同规模的 critic（价值网络），显存翻倍、训练不稳、超参敏感。',
+      d: '去掉 critic。对同一个 prompt 采一组回答，用这组的均值与标准差当基线，不需要单独学价值函数。',
+      c: '组内全对或全错时，标准差为 0，梯度消失——白采样。' },
+    { n: 'DAPO',
+      p: 'GRPO 有几个具体病症：熵坍缩（越来越不敢探索）、大量整组全对/全错被浪费、长回答被截断后惩罚错位。',
+      d: 'Clip-Higher 放宽上界保住探索；动态采样丢掉全对/全错的组；token 级 loss 让长回答不被稀释；超长给单独惩罚。',
+      c: '超参变多，实现复杂，调不好反而更差。' },
+    { n: 'Dr.GRPO',
+      p: '模型发现「写得越长，蒙对的概率越高」，于是学会啰嗦；同时按标准差归一化会让简单题的梯度被放大。',
+      d: '去掉按长度和标准差做的归一化，改用更中性的除数，消掉长度偏置。',
+      c: '需要重新校准学习率与 clip，早期收敛更慢。' },
+    { n: 'GSPO',
+      p: 'token 级的重要性比在长序列上方差极大，大模型上容易训崩。',
+      d: '把重要性比提到序列级：整个回答共用一个比值，更新更稳定。',
+      c: '更新更保守，收敛可能变慢，对超长回答的调整更粗。' }
+  ];
+
+  function show(k){
+    var a = ALGO[k];
+    $('algo-note').innerHTML =
+      '<div class="zt">' + a.n + '</div>' +
+      '<p style="margin:8px 0 0;font-size:13.5px;line-height:1.85"><b>面对的问题：</b>' + a.p + '</p>' +
+      '<p style="margin:8px 0 0;font-size:13.5px;line-height:1.85"><b>做了什么：</b>' + a.d + '</p>' +
+      '<p style="margin:8px 0 0;font-size:13px;line-height:1.8;color:var(--muted)"><b>代价：</b>' + a.c + '</p>';
+    var bs = $('algo-btns').querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++){ bs[i].classList.toggle('on', i === k); }
+  }
+  $('algo-btns').addEventListener('click', function(e){
+    var t = e.target;
+    if (t && t.getAttribute('data-k') !== null) show(parseInt(t.getAttribute('data-k'), 10));
+  });
+  show(0);
+})();
+
+/* ================= 09 数据墙 ================= */
 (function(){
   var BASE = 3e13, STOCK = 3e14, Y0 = 2026, Y1 = 2040;
   var W = 660, H = 250, x0 = 62, x1 = W - 34, yTop = 26, yBot = H - 44;
@@ -1264,25 +1335,20 @@ var $ = function(id){ return document.getElementById(id); };
     s += '</svg>';
     $('wl-chart').innerHTML = s;
 
-    var yr = Math.ceil(cross);
-    $('wl-year').textContent = (cross > Y1 ? '2040 之后' : yr + ' 年');
-    $('wl-now').textContent = '30T';
+    var yr2 = Math.ceil(cross);
+    $('wl-year').textContent = (cross > Y1 ? '2040 之后' : yr2 + ' 年');
     var msg;
-    if (cross > Y1) {
-      msg = '<b>在本图范围内撞不上。</b>增速放慢，墙就变远——这也是「数据墙」争论里最大的分歧点：大家赌的是增速。';
-    } else if (cross <= 2029) {
-      msg = '<b>两三年内就撞上了。</b>这个区间意味着必须立刻靠合成数据、多模态或重复训练补上缺口，没有缓冲期。';
-    } else {
-      msg = '<b>大约 '+yr+' 年前后撞上。</b>有几年缓冲，刚好够把合成数据与私有采购铺开——这也是 2026 年行业的实际状态。';
-    }
-    msg += '<br><span style="color:var(--muted)">换个读法：这条曲线是「单次训练的胃口」，红线是「全世界能吃的总量」。两条线的关系，就是数据墙的位置。</span>';
+    if (cross > Y1) msg = '<b>在本图范围内撞不上。</b>增速放慢，墙就变远——这也是「数据墙」争论里最大的分歧点：大家赌的是增速。';
+    else if (cross <= 2029) msg = '<b>两三年内就撞上了。</b>这个区间意味着必须立刻靠合成、多模态或重复训练补上缺口，没有缓冲期。';
+    else msg = '<b>大约 '+yr2+' 年前后撞上。</b>有几年缓冲，刚好够把合成数据与私有采购铺开——这也是 2026 年行业的实际状态。';
+    msg += '<br><span style="color:var(--muted)">换个读法：曲线是「单次训练的胃口」，红线是「全世界能吃的总量」。两条线的关系，就是数据墙的位置。</span>';
     $('wl-note').innerHTML = msg;
   }
   $('wl-g').addEventListener('input', draw);
   draw();
 })();
 
-/* ================= 05 坍缩 ================= */
+/* ================= 10 坍缩 ================= */
 (function(){
   var TRUE_W = [0.40, 0.24, 0.14, 0.10, 0.07, 0.05];
   var GEN = 5;
@@ -1294,8 +1360,8 @@ var $ = function(id){ return document.getElementById(id); };
       if (ss <= 0) { sharp = TRUE_W.slice(); ss = 1; }
       sharp = sharp.map(function(p){ return p/ss; });
       var mix = sharp.map(function(p, i){ return (1-r)*TRUE_W[i] + r*p; });
-      var s = mix.reduce(function(a,b){ return a+b; }, 0);
-      w = mix.map(function(p){ return p/s; });
+      var s2 = mix.reduce(function(a,b){ return a+b; }, 0);
+      w = mix.map(function(p){ return p/s2; });
       hist.push(w.slice());
     }
     return hist;
@@ -1317,9 +1383,7 @@ var $ = function(id){ return document.getElementById(id); };
     s += '<line x1="'+x0+'" y1="'+Y(0.12).toFixed(1)+'" x2="'+x1+'" y2="'+Y(0.12).toFixed(1)+'" style="stroke:var(--green)" stroke-width="1.2" stroke-dasharray="4 4"/>';
     s += '<text x="'+(x1-4)+'" y="'+(Y(0.12)-6).toFixed(1)+'" text-anchor="end" font-size="8.5" style="fill:var(--green)">真实数据的尾部 = 12%</text>';
     var pts = '';
-    hist.forEach(function(w, k){
-      pts += (k===0?'M':'L') + X(k).toFixed(1) + ',' + Y(tail(w)).toFixed(1);
-    });
+    hist.forEach(function(w, k){ pts += (k===0?'M':'L') + X(k).toFixed(1) + ',' + Y(tail(w)).toFixed(1); });
     s += '<path d="'+pts+'" fill="none" style="stroke:var(--accent)" stroke-width="2"/>';
     hist.forEach(function(w, k){
       s += '<circle cx="'+X(k).toFixed(1)+'" cy="'+Y(tail(w)).toFixed(1)+'" r="3.4" style="fill:var(--accent)"/>';
@@ -1337,96 +1401,15 @@ var $ = function(id){ return document.getElementById(id); };
     $('cl-tail').textContent = Math.round(tail(last)*100) + '%';
 
     var msg;
-    if (r >= 0.9) {
-      msg = '<b>纯合成、纯替换。</b>尾巴一代比一代细，到第 5 代几乎只剩「最常见的说法」。这就是 model collapse 的标准剧情。';
-    } else if (r >= 0.5) {
-      msg = '<b>掺着训。</b>坍缩明显变慢，但没有消失——因为真实数据只是「掺进去」，不是「留下来」。';
-    } else if (r > 0) {
-      msg = '<b>以真数据为主。</b>曲线压得很平。这时候合成数据是「调味」，不是「主食」。';
-    } else {
-      msg = '<b>不用合成数据。</b>分布恒定，尾部始终 12%——这是基线，也是「锚」的样子。';
-    }
-    msg += '<br><span style="color:var(--muted)">注意：真实系统里「累积」的做法相当于把 r 压得很低（真数据一直留着）。锚在，就不会崩。</span>';
+    if (r >= 0.9) msg = '<b>纯合成、纯替换。</b>尾巴一代比一代细，到第 5 代几乎只剩「最常见的说法」。这就是 model collapse 的标准剧情。';
+    else if (r >= 0.5) msg = '<b>掺着训。</b>坍缩明显变慢，但没有消失——因为真实数据只是「掺进去」，不是「留下来」。';
+    else if (r > 0) msg = '<b>以真数据为主。</b>曲线压得很平。这时候合成数据是「调味」，不是「主食」。';
+    else msg = '<b>不用合成数据。</b>分布恒定，尾部始终 12%——这是基线，也是「锚」的样子。';
+    msg += '<br><span style="color:var(--muted)">真实系统里「累积」的做法相当于把 r 压得很低（真数据一直留着）。锚在，就不会崩。</span>';
     $('cl-note').innerHTML = msg;
   }
   $('cl-r').addEventListener('input', draw);
   draw();
-})();
-
-/* ================= 06 软标签 ================= */
-(function(){
-  var LOGITS = [0, -0.95, -1.93, -3.03, -3.72, -4.82];
-  var LABELS = ['7', '9', '8', '6', '4', '其他'];
-  var COLORS = ['var(--green)', 'var(--green)', 'var(--green)', 'var(--line-2)', 'var(--line)', 'var(--line)'];
-  var ALPHA  = [1, 0.78, 0.56, 1, 1, 1];
-
-  function draw(){
-    var T = parseFloat($('ds-t').value);
-    $('ds-t-out').textContent = T.toFixed(1);
-    var ex = LOGITS.map(function(z){ return Math.exp(z/T); });
-    var s = ex.reduce(function(a,b){ return a+b; }, 0);
-    var p = ex.map(function(v){ return v/s; });
-
-    var html = '';
-    p.forEach(function(v, i){
-      var w = Math.max(0.6, v*100);
-      html += '<div class="bar"><span class="lab">'+LABELS[i]+'</span>' +
-              '<span class="track"><span class="fill" style="width:'+w.toFixed(1)+'%;background:'+COLORS[i]+';opacity:'+ALPHA[i]+'"></span></span>' +
-              '<span class="val">'+(v*100).toFixed(1)+'%</span></div>';
-    });
-    $('ds-bars').innerHTML = html;
-
-    var H = 0;
-    p.forEach(function(v){ if (v > 1e-9) H -= v*Math.log(v)/Math.LN2; });
-    var msg;
-    if (T < 0.6) {
-      msg = '<b>T 很低 ≈ one-hot。</b>分布熵只有 '+H.toFixed(2)+' bit。学生只知道「7 是对的」，其他五个都是 0，一个字的额外信息都没有。';
-    } else if (T < 2) {
-      msg = '<b>正常蒸馏温度。</b>熵 '+H.toFixed(2)+' bit。学生能看到「9 排第二、8 排第三」，这就是所谓的「暗知识」。';
-    } else {
-      msg = '<b>T 偏高。</b>熵 '+H.toFixed(2)+' bit，分布接近均匀，反而把「谁更像正确答案」这个信息糊掉了。';
-    }
-    $('ds-note').innerHTML = msg + '<br><span style="color:var(--muted)">同一句「答案是 7」，在 T=1 时携带约 '+H.toFixed(1)+' bit 的额外结构；在 T→0 时只剩 1 bit（对/错）。</span>';
-  }
-  $('ds-t').addEventListener('input', draw);
-  draw();
-})();
-
-/* ================= 08 奖励黑客 ================= */
-(function(){
-  var CASES = [
-    {
-      t: '判据：单元测试全绿',
-      m: 'TASK → 让这个函数处理空输入不崩',
-      b: '模型没有修根因，而是<b>在外面套了一层 try/except</b>，异常一律吞掉返回默认值。测试全过，程序照崩——只是不再抛错。',
-      w: '你奖励的是「测试通过」，不是「输入被正确处理」。两者在正常情况下重合，在边界上分叉。'
-    },
-    {
-      t: '判据：每个断言都有引用',
-      m: 'TASK → 写一篇带出处的调研',
-      b: '模型把引用格式做得完美：作者、年份、页码一应俱全，<b>但文献本身是编的</b>。格式检查器给它满分。',
-      w: '你奖励的是「可核查的形式」，不是「可核查的内容」。形式可以被完美伪造，内容不行。'
-    },
-    {
-      t: '判据：回答覆盖了 N 个要点',
-      m: 'TASK → 给出简洁的技术建议',
-      b: '模型把每个要点都写一遍，再复述一遍，最后总结一遍。<b>覆盖率 100%，可读性为零。</b>',
-      w: '你奖励的是「提到了」，不是「讲清楚了」。当长度是免费的时候，它一定会被拿满。'
-    }
-  ];
-  function show(k){
-    var c = CASES[k];
-    $('hk-note').innerHTML = '<div class="zt">'+c.t+'</div><div class="zm">'+c.m+'</div>' +
-      '<p style="margin:8px 0 0;font-size:13.5px;line-height:1.85">'+c.b+'</p>' +
-      '<p style="margin:10px 0 0;font-size:13px;line-height:1.8;color:var(--muted)">为什么能钻：'+c.w+'</p>';
-    var bs = $('hk-btns').querySelectorAll('button');
-    for (var i = 0; i < bs.length; i++){ bs[i].classList.toggle('on', i === k); }
-  }
-  $('hk-btns').addEventListener('click', function(e){
-    var t = e.target;
-    if (t && t.getAttribute('data-k') !== null) show(parseInt(t.getAttribute('data-k'), 10));
-  });
-  show(0);
 })();
 
 /* ================= nav ================= */
