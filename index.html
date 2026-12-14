@@ -33,6 +33,7 @@
   a.card.c2::before{background:var(--accent)}
   a.card.c3::before{background:var(--green)}
   a.card.c4::before{background:var(--purple)}
+  a.card.c6::before{background:var(--gold)}
   a.card h2{font-size:17px;margin:0 0 4px;font-weight:650;font-family:var(--sans)}
   a.card .sub{font-family:var(--mono);font-size:10.5px;color:var(--muted);letter-spacing:.04em;margin-bottom:8px}
   a.card p{font-size:13.5px;color:var(--ink-2);margin:0;line-height:1.75}
@@ -218,7 +219,7 @@
   <div class="kicker">Notes · Large Language Models</div>
   <h1>LLM 架构笔记：<br>从一行公式到 <em>2026 年的前沿设计</em></h1>
   <p class="lede">
-    四篇长文，互相独立又彼此引用。每一篇都试图把抽象概念拆到可以动手的程度：
+    六篇长文，互相独立又彼此引用。每一篇都试图把抽象概念拆到可以动手的程度：
     能点的图、能拖的滑块、能对着数字看的推导。
   </p>
 
@@ -260,6 +261,14 @@
       <p>用一个 4 维向量把 RoPE 手算一遍：哪些维度配对成一个平面、位置怎么和频率相乘、
       为什么旋转不会搞乱语义，以及为什么点积里只剩下位置差。</p>
       <div class="meta">9 节 · 4 个交互演示</div>
+    </a>
+
+    <a class="card c6" href="training-data.html">
+      <h2>训练数据的下半场：从抢文本，到造环境</h2>
+      <div class="sub">DATA · POST-TRAINING</div>
+      <p>标注时代是怎么结束的：数据墙、质量过滤、合成数据的「锚」、蒸馏的天花板，
+      以及奖励从「人判」换成「程序判」之后，真正稀缺的东西变成了什么。</p>
+      <div class="meta">11 节 · 4 个交互演示</div>
     </a>
 
   </div>

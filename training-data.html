@@ -1,0 +1,1464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<script>(function(){try{var t=localStorage.getItem("theme");if(!t)t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>训练数据的下半场：从抢文本，到造环境</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+  :root{
+    --paper:#f7f5ef;
+    --paper-2:#eeebe1;
+    --card:#fffdf8;
+    --ink:#14161b;
+    --ink-2:#3d434e;
+    --muted:#767b85;
+    --line:#ded9cc;
+    --line-2:#c8c1b0;
+    --accent:#b23a1e;
+    --accent-soft:#f6e6de;
+    --blue:#1f4e79;
+    --blue-soft:#e4edf4;
+    --green:#2f6b4f;
+    --green-soft:#e2efe7;
+    --gold:#8a6a1f;
+    --gold-soft:#f4edda;
+    --purple:#5c3a7a;
+    --purple-soft:#efe8f4;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+    --serif:"Songti SC","Noto Serif SC",Georgia,"Times New Roman",serif;
+    --sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:var(--sans);font-size:16px;line-height:1.8;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--blue);text-decoration:none;border-bottom:1px solid rgba(31,78,121,.25)}
+  a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  #progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:100}
+
+  .shell{display:grid;grid-template-columns:236px minmax(0,1fr);max-width:1360px;margin:0 auto}
+  aside{position:sticky;top:0;height:100vh;padding:30px 18px 24px 26px;border-right:1px solid var(--line);
+    display:flex;flex-direction:column;gap:14px}
+  .brand{font-family:var(--serif);font-size:13px;letter-spacing:.05em;color:var(--muted);line-height:1.6}
+  .brand b{display:block;color:var(--ink);font-size:16px;letter-spacing:.02em;margin-bottom:3px}
+  nav{display:flex;flex-direction:column;gap:1px;margin-top:4px;overflow-y:auto;min-height:0;
+    scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  nav a{border:0;color:var(--ink-2);font-size:12.5px;padding:4px 10px;border-radius:6px;
+    display:flex;gap:9px;align-items:baseline;transition:.16s;line-height:1.5}
+  nav a span{font-family:var(--mono);font-size:10px;color:var(--line-2);transition:.16s;flex:0 0 auto}
+  nav a:hover{background:var(--paper-2);color:var(--ink)}
+  nav a.active{background:var(--ink);color:var(--card)}
+  nav a.active span{color:#c9b9a8}
+  nav .grp{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--line-2);
+    padding:14px 10px 4px;text-transform:uppercase}
+  .side-note{margin-top:auto;flex:0 0 auto;font-size:11px;color:var(--muted);line-height:1.7;
+    border-top:1px solid var(--line);padding-top:12px}
+
+  main{padding:0 52px 130px;min-width:0}
+
+  header{padding:72px 0 44px;border-bottom:1px solid var(--line)}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--accent);margin-bottom:16px}
+  h1{font-family:var(--serif);font-weight:600;font-size:clamp(29px,4.2vw,44px);line-height:1.28;
+    margin:0 0 16px;letter-spacing:-.01em}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:16.5px;color:var(--ink-2);max-width:60ch;margin:0 0 24px;line-height:1.85}
+  .lede strong{color:var(--ink)}
+
+  section{padding:64px 0 6px;scroll-margin-top:20px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+  .sec-num{font-family:var(--mono);font-size:11.5px;color:var(--accent);letter-spacing:.1em;padding-top:5px}
+  h2{font-family:var(--serif);font-weight:600;font-size:clamp(22px,2.5vw,29px);margin:0;letter-spacing:-.005em}
+  .sec-sub{color:var(--muted);font-size:14px;max-width:66ch;margin:6px 0 26px}
+  h3{font-size:15px;font-weight:650;letter-spacing:.02em;margin:34px 0 14px;
+     display:flex;align-items:center;gap:10px}
+  h3::after{content:"";flex:1;height:1px;background:var(--line)}
+  p{margin:0 0 13px;max-width:70ch}
+  strong{color:var(--ink);font-weight:650}
+
+  .analogy{border:1px dashed var(--line-2);border-radius:10px;padding:14px 18px;margin:20px 0;
+    background:rgba(255,253,248,.65);font-size:14.2px;color:var(--ink-2);line-height:1.8}
+  .analogy .lbl{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--accent);
+    margin-bottom:5px;text-transform:uppercase}
+  .analogy p{margin:0}
+
+  .pa{display:inline-flex;align-items:baseline;gap:5px;font-family:var(--mono);font-size:10px;
+    color:var(--blue);background:var(--blue-soft);border-radius:99px;padding:1px 8px;
+    vertical-align:2px;margin-left:7px;border:0;white-space:nowrap}
+
+  .demo{background:var(--card);border:1px solid var(--line);border-radius:13px;margin:24px 0;overflow:hidden}
+  .demo-head{display:flex;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#fbf9f3,#fffdf8)}
+  .demo-head .t{font-size:13px;font-weight:650;letter-spacing:.01em}
+  .demo-head .hint{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.02em}
+  .demo-body{padding:20px 18px}
+  .demo-foot{padding:9px 18px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted);line-height:1.7}
+
+  .tokrow{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:4px 0 16px}
+  .tok{position:relative;font-family:var(--serif);font-size:17px;padding:6px 13px;border-radius:8px;
+    border:1px solid var(--line);transition:background .3s,color .2s,border-color .2s;
+    color:var(--ink);background:var(--paper);user-select:none}
+  .tok.sel{background:var(--ink);color:var(--card);border-color:var(--ink)}
+  .tok.ghost{opacity:.35;border-style:dashed}
+  .tok.cand{cursor:pointer;background:var(--card);border-color:var(--line-2)}
+  .tok.cand:hover{border-color:var(--accent);color:var(--accent)}
+  .tok.chosen{background:var(--accent);color:#fff;border-color:var(--accent);animation:pop .35s ease}
+  @keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+
+  .bars{display:grid;gap:5px;margin-top:4px}
+  .bar{display:grid;grid-template-columns:62px 1fr 58px;align-items:center;gap:9px;font-size:13px}
+  .bar .lab{text-align:right;color:var(--ink-2);font-family:var(--serif);font-size:14px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar .track{display:block;height:15px;background:var(--paper-2);border-radius:3px;overflow:hidden}
+  .bar .fill{display:block;height:100%;border-radius:3px;animation:grow .45s cubic-bezier(.2,.8,.3,1)}
+  @keyframes grow{from{width:0}}
+  .bar .val{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-align:right;white-space:nowrap}
+
+  .ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);
+    margin:0 0 14px;padding:9px 12px;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+  .ctl label{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--muted);min-width:56px}
+  .ctl input[type=range]{flex:1;min-width:110px;accent-color:var(--accent);height:3px}
+  .ctl .out{font-family:var(--mono);font-size:11.5px;color:var(--accent);min-width:52px;text-align:right}
+  .segbtns{display:flex;gap:5px;flex-wrap:wrap}
+  .segbtns button{font:inherit;font-size:11.5px;padding:3px 10px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);transition:.15s}
+  .segbtns button:hover{border-color:var(--ink-2)}
+  .segbtns button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:14px 0 4px}
+  .stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .stat .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;color:var(--muted);margin-bottom:3px}
+  .stat .v{font-family:var(--mono);font-size:16px;color:var(--ink);font-weight:600;letter-spacing:-.02em}
+  .stat .v small{font-size:10px;color:var(--muted);font-weight:400;margin-left:2px}
+  .stat.hi .v{color:var(--accent)}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:12px;margin:16px 0 6px}
+  .vcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 15px 12px;
+    display:flex;flex-direction:column;gap:6px;transition:.2s}
+  .vcard:hover{border-color:var(--line-2);transform:translateY(-2px);box-shadow:0 8px 22px -16px rgba(0,0,0,.4)}
+  .vcard .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .vcard h4{margin:0;font-size:14.5px;font-weight:650;line-height:1.4}
+  .vcard .yr{font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap;padding-top:3px}
+  .vcard .org{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.02em}
+  .vcard p{font-size:13px;color:var(--ink-2);margin:0;line-height:1.72}
+  .vcard .cost{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;margin-top:auto}
+  .vcard .cost b{color:var(--accent);font-weight:600;font-family:var(--mono);font-size:9.5px;
+    letter-spacing:.06em;margin-right:5px}
+
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);margin:16px 0}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;min-width:640px}
+  thead th{text-align:left;font-family:var(--mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;
+    color:var(--muted);font-weight:500;padding:10px 13px;border-bottom:1px solid var(--line);background:var(--paper-2)}
+  tbody td{padding:9px 13px;border-bottom:1px solid rgba(0,0,0,.045);vertical-align:middle;color:var(--ink-2)}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:rgba(0,0,0,.015)}
+  td.name{color:var(--ink);font-weight:600;white-space:nowrap}
+  td.mono{font-family:var(--mono);font-size:11px;white-space:nowrap}
+
+  .tl{position:relative;margin:14px 0 0}
+  .tl::before{content:"";position:absolute;left:78px;top:10px;bottom:10px;width:1px;background:var(--line-2)}
+  .tl-item{display:grid;grid-template-columns:78px 1fr;padding-bottom:14px;position:relative}
+  .tl-year{font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:right;padding:10px 20px 0 0}
+  .tl-body{position:relative;margin-left:22px;background:var(--card);border:1px solid var(--line);
+    border-radius:8px;padding:10px 14px;transition:.2s}
+  .tl-body::before{content:"";position:absolute;left:-28px;top:15px;width:8px;height:8px;border-radius:50%;
+    background:var(--paper);border:2px solid var(--line-2);transition:.2s}
+  .tl-item:hover .tl-body{border-color:var(--line-2);transform:translateX(2px)}
+  .tl-item:hover .tl-body::before{border-color:var(--accent);background:var(--accent)}
+  .tl-title{font-weight:650;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+  .tl-title .org{font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400}
+  .tl-desc{font-size:12.8px;color:var(--ink-2);margin-top:2px;line-height:1.65}
+  .tl-item.era .tl-body{background:var(--accent-soft);border-color:#e6c8bd}
+
+  .chip{display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;
+    padding:1px 7px;border-radius:99px;line-height:1.7}
+  .c-found{background:#f0e6d2;color:#7a5a1c}
+  .c-arch{background:#ece4f2;color:#5c3a7a}
+  .c-scale{background:#e3ecf5;color:#1f4e79}
+  .c-eff{background:#e0efe6;color:#2f6b4f}
+
+  ul.clean{list-style:none;padding:0;margin:14px 0}
+  ul.clean li{position:relative;padding:0 0 12px 22px;font-size:14px;color:var(--ink-2);line-height:1.8}
+  ul.clean li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;
+    background:var(--accent);opacity:.65}
+  ul.clean li b{color:var(--ink)}
+
+  .callout{border-left:3px solid var(--accent);background:linear-gradient(90deg,var(--accent-soft),transparent 88%);
+    padding:13px 18px;border-radius:0 8px 8px 0;margin:22px 0;font-size:14px;color:var(--ink-2);line-height:1.85}
+  .callout b{color:var(--ink)}
+  .callout code{font-family:var(--mono);font-size:.92em;background:rgba(0,0,0,.05);padding:1px 5px;border-radius:3px}
+  .callout.blue{border-color:var(--blue);background:linear-gradient(90deg,var(--blue-soft),transparent 88%)}
+  .callout.green{border-color:var(--green);background:linear-gradient(90deg,var(--green-soft),transparent 88%)}
+
+  figure{margin:22px 0;text-align:center}
+  figure svg{max-width:100%;height:auto}
+  figcaption{font-size:12px;color:var(--muted);margin-top:8px;font-family:var(--mono);letter-spacing:.02em}
+
+  .hm{display:grid;gap:1.5px;width:max-content}
+  .hm i{width:18px;height:18px;border-radius:2px;display:block;background:#f1eee5;
+    transition:background .25s,transform .2s}
+  .hm i.on{background:rgba(178,58,30,.72)}
+  .hm i.diag{outline:1.5px solid var(--ink);outline-offset:-1.5px}
+
+  /* ---- inline mini panel ---- */
+  .mini{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px 16px;margin:20px 0}
+  .mini .mt{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--accent);margin-bottom:10px;text-transform:uppercase}
+
+  /* ---- position demos ---- */
+  .pm-wrap{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .pm-grid{display:grid;gap:2px;width:max-content}
+  .pm-grid .cell{width:26px;height:26px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:8px;color:rgba(255,255,255,.85);transition:background .25s}
+  .pm-axis{display:grid;gap:2px;width:max-content}
+  .pm-axis span{height:26px;display:flex;align-items:center;font-family:var(--serif);font-size:12px;color:var(--muted)}
+  .pm-corner{width:26px;height:26px}
+
+  .poscmp{display:grid;grid-template-columns:1fr 1px 1fr;gap:20px;align-items:start}
+  .poscol{min-width:0}
+  .posh{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--muted)}
+  .posdiv{background:var(--line);width:1px;height:100%}
+  .posq{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.02em}
+  .posverdict{margin-top:18px;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.75}
+  .posverdict.same{background:rgba(178,58,30,.07);border:1px solid rgba(178,58,30,.25);color:#8f2d16}
+  .posverdict.diff{background:rgba(47,107,79,.07);border:1px solid rgba(47,107,79,.25);color:#2f6b4f}
+  .poscmp .bar{grid-template-columns:26px 1fr 44px}
+  .poscmp .bar .lab{font-size:13px}
+  .posviz{text-align:center}
+  #rp-ladder svg{max-width:660px}
+  .posviz svg{width:100%;max-width:560px;height:auto;display:block;margin:0 auto}
+
+  /* ---- ffn strip ---- */
+  .ffnstrip{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;margin:20px 0}
+  .ffnstrip .fsb{flex:1 1 120px;background:var(--card);border:1px solid var(--line);border-radius:9px;
+    padding:12px 14px;text-align:center}
+  .ffnstrip .fsb.wide{flex:1.4 1 170px;background:var(--green-soft);border-color:#b3d6c2}
+  .ffnstrip .fsb b{display:block;font-family:var(--serif);font-size:22px;color:var(--ink);line-height:1.2}
+  .ffnstrip .fsb.wide b{color:var(--green)}
+  .ffnstrip .fsb span{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .ffnstrip .fsa{align-self:center;font-size:15px;color:var(--line-2);white-space:nowrap;padding:0 2px}
+
+  /* ---- block legend & stepper ---- */
+  .legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:16px;font-size:11.5px;color:var(--muted)}
+  .legend .li{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .legend .sw{width:15px;height:10px;border-radius:2px;border:1px solid;display:inline-block}
+  .legend .ln{width:20px;display:inline-block}
+
+
+  .stepctl{display:flex;align-items:center;gap:7px;margin-top:14px;flex-wrap:wrap}
+  .stepctl button{font:inherit;font-size:12px;padding:4px 12px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);transition:.15s;line-height:1.6}
+  .stepctl button:hover{border-color:var(--ink-2);color:var(--ink)}
+  .stepctl .cnt{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-left:2px}
+  .stepctl .tip{font-size:11.5px;color:var(--muted);margin-left:6px}
+
+
+  .zone-note .zidx{font-family:var(--mono);font-size:9.5px;color:var(--line-2);margin-left:auto;white-space:nowrap}
+  .zone-note p{margin:6px 0 0;font-size:12.8px;line-height:1.85}
+  .zfig{background:var(--paper);border:1px solid var(--line);border-radius:8px;
+    padding:10px 12px 8px;margin:12px 0 10px;text-align:center}
+  .zfig svg{width:100%;height:auto;display:block;margin:0 auto}
+
+  /* ---- block diagram ---- */
+  .blockwrap{display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:center}
+  .zone{cursor:pointer;transition:.18s}
+  .zone:hover rect,.zone:hover circle{filter:brightness(.96)}
+  .zone.on rect,.zone.on circle{stroke:var(--accent);stroke-width:2}
+  .zone-note{border:1px solid var(--line);border-radius:9px;padding:13px 15px;background:var(--paper);
+    min-height:118px;font-size:13px;color:var(--ink-2);line-height:1.8}
+  .zone-note .zt{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+    font-weight:650;color:var(--ink);font-size:13.5px;margin-bottom:5px}
+  .zone-note .zm{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.04em;margin-bottom:6px}
+
+  /* ---- evo toggle ---- */
+  .evo{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .evocol{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .evocol h4{margin:0 0 4px;font-size:13px}
+  .evocol .sub{font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:12px}
+  .evorow{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 0;
+    border-bottom:1px dashed rgba(0,0,0,.06)}
+  .evorow:last-child{border-bottom:0}
+  .evorow .k{color:var(--muted);font-family:var(--mono);font-size:10px}
+  .evorow .v{color:var(--ink);font-weight:600}
+  .evorow .v.old{color:#8a6a1f}
+  .evorow .v.new{color:var(--green)}
+
+  /* ---- sampler ---- */
+  .samp-row{display:grid;grid-template-columns:60px 1fr 52px 44px;align-items:center;gap:9px;
+    font-size:12.5px;padding:3px 0;transition:opacity .2s}
+  .samp-row .tk{font-family:var(--serif);font-size:14px;text-align:right;color:var(--ink)}
+  .samp-row .tr{display:block;height:14px;background:var(--paper-2);border-radius:3px;overflow:hidden}
+  .samp-row .fl{display:block;height:100%;border-radius:3px;background:var(--accent);
+    animation:grow .35s cubic-bezier(.2,.8,.3,1)}
+  .samp-row .pc{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:right}
+  .samp-row .mark{font-family:var(--mono);font-size:9px;text-align:center;color:var(--line-2)}
+  .samp-row.cut{opacity:.32}
+  .samp-row.cut .fl{background:var(--line-2)}
+  .samp-row.picked .fl{background:var(--green)}
+  .samp-row.picked .tk{color:var(--green)}
+
+  /* ---- prefill/decode ---- */
+  .pd-row{display:flex;gap:5px;flex-wrap:wrap;margin:14px 0;align-items:center}
+  .pd-cell{width:34px;height:34px;border-radius:5px;border:1px solid var(--line);background:var(--paper);
+    display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:13px;
+    transition:background .25s,border-color .25s,transform .25s}
+  .pd-cell.prompt{background:var(--blue-soft);border-color:#b9d0e2}
+  .pd-cell.active{background:var(--accent);color:#fff;border-color:var(--accent);transform:translateY(-2px)}
+  .pd-cell.done{background:#efe9dc;border-color:var(--line-2)}
+  .pd-cell.new{background:var(--green-soft);border-color:#a9cdb9;color:var(--green)}
+
+  .refs{columns:2;column-gap:34px;font-size:12.3px;color:var(--ink-2);margin-top:6px}
+  .refs li{break-inside:avoid;margin-bottom:8px;line-height:1.55}
+  @media(max-width:760px){.refs{columns:1}}
+
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+
+  #rp-score .bar{grid-template-columns:96px 1fr 56px}
+  #rp-score .bar .lab{overflow:visible;text-overflow:clip}
+
+  /* ---- katex ---- */
+  .fx{white-space:normal!important;padding:10px 4px}
+  .fx .katex-display{margin:0}
+  .katex{font-size:1.02em}
+  .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
+  #top{position:fixed;right:24px;bottom:24px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);cursor:pointer;font-size:14px;opacity:0;pointer-events:none;
+    transition:.25s;box-shadow:0 4px 16px -8px rgba(0,0,0,.35)}
+  #top.on{opacity:1;pointer-events:auto}
+
+  @media(max-width:960px){
+    .shell{grid-template-columns:1fr}
+    aside{position:sticky;top:0;height:auto;z-index:20;background:rgba(247,245,239,.95);
+      backdrop-filter:blur(10px);border-right:0;border-bottom:1px solid var(--line);
+      padding:10px 16px;flex-direction:row;align-items:center;gap:14px;overflow-x:auto}
+    .brand,.side-note{display:none}
+    nav{flex-direction:row;gap:3px;margin:0;overflow:visible}
+    nav .grp{display:none}
+    nav a{white-space:nowrap;font-size:12px;padding:4px 8px}
+    nav a span{display:none}
+    main{padding:0 18px 90px}
+    header{padding:40px 0 28px}
+    .blockwrap,.evo{grid-template-columns:1fr}
+    .tl::before{left:54px}
+    .tl-item{grid-template-columns:54px 1fr}
+    .tl-year{font-size:10px;padding-right:12px}
+    .tl-body{margin-left:16px}
+    .tl-body::before{left:-22px}
+  }
+  @media print{
+    aside,#progress,#top{display:none}
+    .shell{display:block}
+    main{padding:0}
+    .demo,.vcard,.tl-body{break-inside:avoid}
+  }
+</style>
+<style>
+  /* ---- page-specific ---- */
+  .vec{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+  .vec .v{font-family:var(--mono);font-size:12.5px;padding:5px 9px;border-radius:5px;
+    border:1px solid var(--line);background:var(--card);min-width:62px;text-align:center;transition:.2s}
+  .vec .v.p0{background:rgba(178,58,30,.12);border-color:#e6c8bd}
+  .vec .v.p1{background:rgba(47,107,79,.12);border-color:#b3d6c2}
+  .vec .v small{display:block;font-size:9px;color:var(--muted);margin-top:2px}
+
+  .ptable{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
+  .ptable th{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:var(--muted);
+    text-transform:uppercase;font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+  .ptable td{padding:7px 8px;border-bottom:1px solid rgba(0,0,0,.05);font-family:var(--mono);font-size:12px}
+  .ptable td.k{font-family:var(--sans);color:var(--ink);font-weight:600}
+  .ptable tr:last-child td{border-bottom:0}
+
+  .mtx{display:grid;gap:3px;width:max-content;margin:0 auto}
+  .mtx .c{width:38px;height:34px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:9.5px;color:rgba(255,255,255,.92)}
+  .mtx .lbl{width:38px;height:34px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:9px;color:var(--muted)}
+
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:760px){.two{grid-template-columns:1fr}}
+
+  .plane{text-align:center}
+  .plane svg{width:100%;max-width:220px;height:auto}
+  .plane .cap{font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-top:4px}
+
+  .myth{border-left:3px solid var(--line-2);padding:2px 0 2px 16px;margin:18px 0}
+  .myth .q{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--accent);margin-bottom:4px}
+  .myth .a{font-size:14px;color:var(--ink-2)}
+  .myth .a b{color:var(--ink)}
+</style>
+<style>
+  /* ---- page-specific ---- */
+  .badge-sim{display:inline-block;font-family:var(--mono);font-size:9px;letter-spacing:.08em;
+    color:var(--gold);background:var(--gold-soft);border-radius:99px;padding:1px 8px;
+    vertical-align:2px;margin-left:6px;text-transform:none}
+  .bars .bar{grid-template-columns:64px 1fr 56px}
+  .figlite{background:#fffdf8;border:1px solid #ded9cc;border-radius:10px;padding:10px 8px;margin:0 auto;max-width:920px}
+  .cards.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .cards.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  @media(max-width:900px){.cards.g3,.cards.g2{grid-template-columns:1fr}}
+  .bar .lab{font-family:var(--mono);font-size:11.5px}
+</style>
+
+<style id="dark-theme">
+  /* ===== 暗色主题 ===== */
+  html[data-theme="dark"]{
+    --paper:#16140f;
+    --paper-2:#1e1b15;
+    --card:#211e17;
+    --ink:#ebe5d8;
+    --ink-2:#c6bfb0;
+    --muted:#8d8577;
+    --line:#332e25;
+    --line-2:#4a4436;
+    --accent:#e07a50;
+    --accent-soft:#2f1d15;
+    --blue:#78b0d6;
+    --blue-soft:#16232c;
+    --green:#74bd97;
+    --green-soft:#14241b;
+    --gold:#cfa950;
+    --gold-soft:#2a2314;
+    --purple:#b493d4;
+    --purple-soft:#221a2c;
+    color-scheme: dark;
+  }
+  html[data-theme="dark"] body{
+    background-image:radial-gradient(rgba(255,255,255,.022) 1px,transparent 1px);
+  }
+  html[data-theme="dark"] a{color:var(--blue);border-bottom-color:rgba(120,176,214,.28)}
+  html[data-theme="dark"] a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+
+  /* 局部硬编码色 */
+  html[data-theme="dark"] nav a.active span{color:#6b6152}
+  html[data-theme="dark"] .demo-head{background:linear-gradient(180deg,#27231b,#211e17)}
+  html[data-theme="dark"] tbody tr:hover td{background:rgba(255,255,255,.028)}
+  html[data-theme="dark"] .c-found{background:#332b18;color:#d3ad55}
+  html[data-theme="dark"] .c-arch{background:#2a2033;color:#b493d4}
+  html[data-theme="dark"] .c-scale{background:#17242d;color:#78b0d6}
+  html[data-theme="dark"] .c-eff{background:#15261c;color:#74bd97}
+  html[data-theme="dark"] .c-long{background:#15261c;color:#74bd97}
+  html[data-theme="dark"] .c-sys{background:#2f1d15;color:#e07a50}
+  html[data-theme="dark"] .hm i{background:#262119}
+  html[data-theme="dark"] .posverdict.same{background:rgba(224,122,80,.08);border-color:rgba(224,122,80,.28);color:#e8a184}
+  html[data-theme="dark"] .posverdict.diff{background:rgba(116,189,151,.08);border-color:rgba(116,189,151,.28);color:#8fd0ac}
+  html[data-theme="dark"] .evorow .v.old{color:#cfa950}
+  html[data-theme="dark"] .evorow .v.new{color:#74bd97}
+  html[data-theme="dark"] .toc a{color:var(--ink-2)}
+  html[data-theme="dark"] aside{background:rgba(22,20,15,.96)}
+  html[data-theme="dark"] ::selection{background:rgba(224,122,80,.28);color:#fff}
+
+  /* SVG 内的硬编码颜色（浅色表面 → 深色） */
+  html[data-theme="dark"] svg [fill="#fffdf8"]{fill:#211e17}
+  html[data-theme="dark"] svg [fill="#f7f5ef"],
+  html[data-theme="dark"] svg [fill="#f6f4ee"]{fill:#16140f}
+  html[data-theme="dark"] svg [fill="#f1eee5"],
+  html[data-theme="dark"] svg [fill="#f4f1e8"],
+  html[data-theme="dark"] svg [fill="#efece3"],
+  html[data-theme="dark"] svg [fill="#eeebe1"],
+  html[data-theme="dark"] svg [fill="#f6f3ea"],
+  html[data-theme="dark"] svg [fill="#e8e4da"],
+  html[data-theme="dark"] svg [fill="#f0ece2"],
+  html[data-theme="dark"] svg [fill="#fbf9f3"]{fill:#262119}
+  html[data-theme="dark"] svg [fill="#f6e6de"],
+  html[data-theme="dark"] svg [fill="#f3e3dc"]{fill:#33221a}
+  html[data-theme="dark"] svg [fill="#e4edf4"],
+  html[data-theme="dark"] svg [fill="#e2ebf3"]{fill:#17262f}
+  html[data-theme="dark"] svg [fill="#e2efe7"],
+  html[data-theme="dark"] svg [fill="#e0efe6"]{fill:#152720}
+  html[data-theme="dark"] svg [fill="#efe8f4"],
+  html[data-theme="dark"] svg [fill="#ece4f2"]{fill:#241a2e}
+  html[data-theme="dark"] svg [fill="#f0e6d2"]{fill:#2e2718}
+  html[data-theme="dark"] svg [fill="#fff"]{fill:#ebe5d8}
+
+  /* 描边 */
+  html[data-theme="dark"] svg [stroke="#c8c1b0"],
+  html[data-theme="dark"] svg [stroke="#c9c2b2"]{stroke:#4a4436}
+  html[data-theme="dark"] svg [stroke="#bdb6a6"]{stroke:#443e33}
+  html[data-theme="dark"] svg [stroke="#ded9cc"],
+  html[data-theme="dark"] svg [stroke="#ddd8cc"]{stroke:#332e25}
+  html[data-theme="dark"] svg [stroke="#e4dfd2"],
+  html[data-theme="dark"] svg [stroke="#efece3"],
+  html[data-theme="dark"] svg [stroke="#eee9dd"],
+  html[data-theme="dark"] svg [stroke="#e0e9dd"]{stroke:#2b271f}
+  html[data-theme="dark"] svg [stroke="#e6c8bd"]{stroke:#4a2e22}
+  html[data-theme="dark"] svg [stroke="#ded0b3"]{stroke:#3d3423}
+  html[data-theme="dark"] svg [stroke="#b9d0e2"]{stroke:#2b3f4d}
+  html[data-theme="dark"] svg [stroke="#b3d6c2"]{stroke:#2c4a3a}
+  html[data-theme="dark"] svg [stroke="#c9dcd2"]{stroke:#2f4a3c}
+
+  /* SVG 文字 */
+  html[data-theme="dark"] svg [fill="#14161b"],
+  html[data-theme="dark"] svg [fill="#15171c"]{fill:#ebe5d8}
+  html[data-theme="dark"] svg [fill="#3d434e"],
+  html[data-theme="dark"] svg [fill="#3c414b"],
+  html[data-theme="dark"] svg [fill="#374151"]{fill:#c6bfb0}
+  html[data-theme="dark"] svg [fill="#767b85"],
+  html[data-theme="dark"] svg [fill="#71767f"],
+  html[data-theme="dark"] svg [fill="#9a9384"],
+  html[data-theme="dark"] svg [fill="#8a8578"],
+  html[data-theme="dark"] svg [fill="#c8c1b0"],
+  html[data-theme="dark"] svg [fill="#c9b9a8"]{fill:#8d8577}
+  html[data-theme="dark"] svg [fill="#b23a1e"],
+  html[data-theme="dark"] svg [fill="#8f2d16"],
+  html[data-theme="dark"] svg [fill="#9c3a22"],
+  html[data-theme="dark"] svg [fill="#a2604a"]{fill:#e07a50}
+  html[data-theme="dark"] svg [fill="#1f4e79"],
+  html[data-theme="dark"] svg [fill="#5a7d9e"]{fill:#78b0d6}
+  html[data-theme="dark"] svg [fill="#2f6b4f"],
+  html[data-theme="dark"] svg [fill="#4d8a6b"],
+  html[data-theme="dark"] svg [fill="#7fa394"]{fill:#74bd97}
+  html[data-theme="dark"] svg [fill="#5c3a7a"]{fill:#b493d4}
+  html[data-theme="dark"] svg [fill="#8a6a1f"],
+  html[data-theme="dark"] svg [fill="#7a5a1c"]{fill:#cfa950}
+  html[data-theme="dark"] svg [fill="#c08a72"],
+  html[data-theme="dark"] svg [fill="#a08b80"]{fill:#cf9d85}
+
+  /* 主题切换按钮 */
+  #theme-toggle{
+    position:fixed;left:24px;bottom:24px;width:38px;height:38px;border-radius:50%;
+    border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;
+    font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;
+    z-index:60;transition:.2s;box-shadow:0 4px 16px -8px rgba(0,0,0,.35);padding:0
+  }
+  #theme-toggle:hover{border-color:var(--ink-2);transform:translateY(-1px)}
+
+  /* 浅色半透明背景的修正 */
+  html[data-theme="dark"] .analogy{background:rgba(255,255,255,.035)}
+  html[data-theme="dark"] .pd-cell{background:#1e1b15;border-color:#332e25}
+  html[data-theme="dark"] .pd-cell.done{background:#2a251d;border-color:#3a342a}
+  html[data-theme="dark"] .hm i{background:#262119}
+  html[data-theme="dark"] .pm-grid .cell{color:rgba(255,255,255,.9)}
+  html[data-theme="dark"] .meta{color:#6f6858}
+  html[data-theme="dark"] .srcnote{color:#8d8577}
+  html[data-theme="dark"] .posq{color:#7d7668}
+  html[data-theme="dark"] .mx i.masked{background:#262119!important}
+  html[data-theme="dark"] .qa-grid i{background:#262119}
+  html[data-theme="dark"] .g-table td.miss{color:#4a4436}
+  html[data-theme="dark"] .demo{background:var(--card)}
+  html[data-theme="dark"] input[type=range]{accent-color:var(--accent)}
+  html[data-theme="dark"] #tk-input{background:var(--paper)!important;color:var(--ink)!important}
+  html[data-theme="dark"] .zfig{background:var(--paper)}
+  html[data-theme="dark"] .minidemo{background:var(--paper)}
+  html[data-theme="dark"] .mini{background:var(--card)}
+  html[data-theme="dark"] .tvcol{background:var(--card)}
+  html[data-theme="dark"] .evocol{background:var(--paper)}
+  html[data-theme="dark"] .route{background:var(--card)}
+  html[data-theme="dark"] .legend .pick.on{background:var(--ink);color:var(--paper)}
+  html[data-theme="dark"] .step.on{border-bottom-color:var(--accent)}
+  html[data-theme="dark"] .headcard{background:var(--paper)}
+  html[data-theme="dark"] .zone-note{background:var(--paper)}
+  html[data-theme="dark"] .stat{background:var(--paper)}
+  html[data-theme="dark"] .tok{background:var(--paper)}
+  html[data-theme="dark"] .tok.cand{background:var(--card)}
+  html[data-theme="dark"] .tok.sel{background:var(--ink);color:var(--paper)}
+  html[data-theme="dark"] .lay{color:#14161b}
+
+  /* 选中态：暗色下改成暖色描边，避免大面积亮块 */
+  html[data-theme="dark"] nav a.active{background:rgba(224,122,80,.15);color:var(--accent)}
+  html[data-theme="dark"] nav a.active span{color:rgba(224,122,80,.65)}
+  html[data-theme="dark"] .segbtns button.on,
+  html[data-theme="dark"] .filters button.on{background:rgba(224,122,80,.15);color:var(--accent);border-color:rgba(224,122,80,.45)}
+  html[data-theme="dark"] .step.on{color:var(--accent)}
+  html[data-theme="dark"] .legend .pick.on{background:rgba(224,122,80,.15);color:var(--accent);border-color:rgba(224,122,80,.45)}
+  html[data-theme="dark"] .headcard.on{border-color:rgba(224,122,80,.5);box-shadow:0 0 0 3px rgba(224,122,80,.1)}
+  html[data-theme="dark"] .tok.sel{background:var(--accent);color:#1a0d06;border-color:var(--accent)}
+  html[data-theme="dark"] .tok.chosen{background:var(--accent);color:#1a0d06}
+  html[data-theme="dark"] .pd-cell.active{background:var(--accent);color:#1a0d06}
+  html[data-theme="dark"] aside{background:transparent}
+  @media(max-width:960px){ html[data-theme="dark"] aside{background:rgba(22,20,15,.95)} }
+  html[data-theme="dark"] #toc a:hover{background:rgba(255,255,255,.04)}
+
+  html[data-theme="dark"] .tok.sel{background:var(--accent)!important;color:#1a0d06!important;border-color:var(--accent)!important}
+  html[data-theme="dark"] .tok.chosen{background:var(--accent)!important;color:#1a0d06!important}
+  html[data-theme="dark"] .headcard .hn{color:var(--muted)}
+  @media print{#theme-toggle{display:none}}
+</style>
+
+<body>
+<div id="progress"></div>
+<div class="shell">
+
+<aside>
+  <div class="brand">
+    <b>训练数据</b>
+    抢文本的时代<br>是怎么结束的
+  </div>
+  <nav id="toc">
+    <div class="grp">定位</div>
+    <a href="#three"><span>01</span>三种数据别混着说</a>
+    <a href="#label"><span>02</span>标注时代</a>
+    <a href="#wall"><span>03</span>数据墙是算出来的</a>
+    <div class="grp">转折</div>
+    <a href="#quality"><span>04</span>质量的觉醒</a>
+    <a href="#synth"><span>05</span>合成数据</a>
+    <a href="#distill"><span>06</span>蒸馏：把输出当标签</a>
+    <div class="grp">现在</div>
+    <a href="#rlvr"><span>07</span>奖励从人判到程序判</a>
+    <a href="#verifier"><span>08</span>验证器问题</a>
+    <a href="#quiet"><span>09</span>为什么没人抢了</a>
+    <a href="#scarce"><span>10</span>现在缺什么</a>
+    <a href="#sum"><span>11</span>一分钟总结</a>
+  </nav>
+  <div class="side-note">
+    11 节 · 4 个交互演示<br>
+    数据管线视角
+  </div>
+</aside>
+
+<main>
+
+<header>
+  <div class="kicker">数据 · 训练管线</div>
+  <h1>训练数据的下半场：<br><em>从抢文本，到造环境</em></h1>
+  <p class="lede">
+    「标注时代结束了，现在是蒸馏和后训练时代」——这句话只对了一半。
+    错的那一半恰好最容易被误解：数据没有变得不重要，而是<b>「数据」这个词被拆成了三样东西</b>，
+    瓶颈在其中来回搬家。搬家过程中，连「抢」的方式都变了。
+  </p>
+  <p class="lede" style="font-size:14.5px;color:var(--muted);margin-top:-6px">
+    前置：<a href="transformer-decoder.html">Transformer 全流程</a>
+  </p>
+</header>
+
+<!-- ============ 01 THREE ============ -->
+<section id="three">
+  <div class="sec-head"><div class="sec-num">01</div><h2>三种「数据」，混着说就全是错的</h2></div>
+  <p class="sec-sub">「抢数据」抢的是第一种；「蒸馏、后训练」讲的是第二三种。它们量级差六个数量级，瓶颈也完全不同。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>用在哪</th><th>典型量级</th><th>谁在生产</th><th>卡在哪</th></tr></thead>
+      <tbody>
+        <tr><td class="name">预训练语料</td><td class="mono">10¹²–10¹³ tokens</td><td>网页、书、代码、合成</td><td>存量有限 + 合规</td></tr>
+        <tr><td class="name">后训练示范（SFT）</td><td class="mono">10⁴–10⁶ 条</td><td>标注工、领域专家、教师模型</td><td>质量与多样性</td></tr>
+        <tr><td class="name">奖励信号（RL）</td><td class="mono">1 个程序 ↔ 10⁶ 次判定</td><td>验证器、裁判模型、人</td><td>只能判「有标准答案」的题</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p><b>这张表是整个话题的地基。</b>把它记住，后面所有新闻都能自动归位：</p>
+  <ul class="clean">
+    <li><b>2020 年喊「数据不够」</b>——说的是第一行，公共网页快被爬完了。</li>
+    <li><b>2026 年喊「蒸馏」</b>——说的是第二行，把教师模型的输出抄下来当示范。</li>
+    <li><b>2025 年之后喊「RL 环境」</b>——说的是第三行，造一个能自动判对错的沙盒。</li>
+  </ul>
+
+  <div class="callout blue">
+    <b>所以「时代变了」的准确说法是：</b>瓶颈从第一行搬到了第二、三行。
+    而搬家带来的最大变化不是「数据不重要了」，是<b>「数据的成本结构反过来了」</b>——
+    以前是<b>人力贵、文本便宜</b>，现在是<b>文本便宜、判断贵</b>。谁掌握了「判断」，谁就掌握了定价权。
+  </div>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">三种数据的量级对比</span><span class="hint">对数刻度</span></div>
+    <div class="demo-body">
+      <div class="bars">
+        <div class="bar"><span class="lab">预训练语料</span><span class="track"><span class="fill" style="width:100%;background:var(--blue)"></span></span><span class="val">~10¹³</span></div>
+        <div class="bar"><span class="lab">SFT 示范</span><span class="track"><span class="fill" style="width:46%;background:var(--accent)"></span></span><span class="val">~10⁵ 条</span></div>
+        <div class="bar"><span class="lab">奖励函数</span><span class="track"><span class="fill" style="width:6%;background:var(--green)"></span></span><span class="val">1 个</span></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      条数差得离谱，但<b>决定能力的从来不是条数</b>。
+      一个单元测试函数（1 个「数据点」）能生成无限次带标注的尝试——这正是 RLVR 便宜的原因。
+    </div>
+  </div>
+</section>
+
+<!-- ============ 02 LABEL ============ -->
+<section id="label">
+  <div class="sec-head"><div class="sec-num">02</div><h2>标注时代：人力就是天花板</h2></div>
+  <p class="sec-sub">2018–2022 的核心工序是「雇人」。不是雇人写代码，是雇人告诉模型什么叫「好」。</p>
+
+  <p>这段时期的技术标志是 <b>RLHF</b>（人类反馈强化学习）：先让人写出「好的回答」做示范（SFT），
+  再让人比较两个回答哪个更好（偏好数据），用这个偏好训一个打分器，最后拿打分器当奖励去调模型。</p>
+
+  <p>三步里<b>每一步都在买人力</b>。InstructGPT（2022）的论文里，这件事被写得非常直白：
+  几十名外包标注员、上万条示范、几十万次两两比较。这套流程把 GPT-3 从「会接话」调成了「会听话」。</p>
+
+  <h3>为什么它是瓶颈</h3>
+  <p>因为它的<b>需求会自己长大</b>：模型每多一个能力方向（写代码、看表、做数学、当客服），就要多一批懂这个方向的人。
+  而「懂这个方向又愿意按小时标注」的人，供给几乎不增长。</p>
+
+  <div class="callout">
+    <b>三个绕不过去的成本：</b><br>
+    ① <b>贵</b>——一条高质量示范按公开报价是「美元」量级，一条偏好比较是「角」量级；<br>
+    ② <b>慢</b>——标注周期以周计，模型迭代以天计；<br>
+    ③ <b>主观</b>——同一份回答，两个标注员能给相反结论，而「谁更对」本身没有标准答案。
+  </div>
+
+  <p><b>所以标注时代的结束，不是因为标注没用了</b>——今天的 SFT 数据依然是人工写的。
+  是它的<b>边际收益被更便宜的信号源超过了</b>：当「程序能判对错」的地方越来越多时，
+  花钱买人的判断，就变成了一件性价比很差的事。</p>
+
+  <div class="analogy">
+    <div class="lbl">一个类比</div>
+    <p>这就像从「请老师逐题批改」换成「用答案册自动判分」。答案册不需要理解你的思路，
+    但它一分钟能判一万份，而且不会累、不会跟你争论。代价是：<b>只有选择题能用答案册</b>。</p>
+  </div>
+</section>
+
+<!-- ============ 03 WALL ============ -->
+<section id="wall">
+  <div class="sec-head"><div class="sec-num">03</div><h2>数据墙：算出来的，不是喊出来的</h2></div>
+  <p class="sec-sub">「公共文本快用完了」这句话最容易被当成营销。它其实是有一篇带数字的论文的。</p>
+
+  <p>Epoch AI 在 2024 年 6 月做过一次估算：把公开可用的、<b>去重并调过质量</b>的人类文本折成一个「有效存量」，
+  大约是 <b>300 万亿（3×10¹⁴）tokens</b>。按当时训练量的增速推，语言模型会在 <b>2026 到 2032 年</b>之间把这个存量吃满。</p>
+
+  <p>注意「有效」这两个字。它不是「网上有多少字」，而是：</p>
+  <ul class="clean">
+    <li><b>去重之后</b>——同一篇新闻被转载 500 次，算 1 次；</li>
+    <li><b>去垃圾之后</b>——导航页、SEO 农场、模板站，基本不计；</li>
+    <li><b>按重复收益打折</b>——同一批数据训第 4 遍的收益，远小于第 1 遍。</li>
+  </ul>
+
+  <p>三个折扣打下来，<b>可用的比想象中少得多</b>。而模型的胃口是每年翻几倍地涨。两条线迟早相交。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 什么时候撞上那堵墙</span><span class="hint">拖动增速</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>年增速</label>
+        <input type="range" id="wl-g" min="1.1" max="3" step="0.1" value="1.8">
+        <span class="out" id="wl-g-out">1.8×</span>
+      </div>
+      <div class="stats" style="margin:6px 0 14px">
+        <div class="stat"><div class="k">2026 年单次训练用量</div><div class="v" id="wl-now">30T</div></div>
+        <div class="stat"><div class="k">有效存量</div><div class="v">300T</div></div>
+        <div class="stat hi"><div class="k">撞墙年份</div><div class="v" id="wl-year">—</div></div>
+      </div>
+      <div class="posviz" id="wl-chart"></div>
+      <div class="zone-note" id="wl-note" style="min-height:0;margin-top:12px"></div>
+    </div>
+    <div class="demo-foot">
+      起点取 2026 年约 30T tokens 的量级。增速滑块取 1.1×–3×/年——真实值没有人公开，这个区间只是用来建立直觉。
+    </div>
+  </div>
+
+  <p><b>但「撞墙」不等于「停训」。</b>墙是软的，有四条绕行路线，而且四条都在用：</p>
+
+  <div class="cards g2">
+    <div class="vcard">
+      <div class="top"><h4>合成数据</h4><span class="yr">最常见</span></div>
+      <div class="org">改写 / 教科书化 / 生成解题过程</div>
+      <p>不是无中生有，是把已有的知识换个更好学的形式重排一遍。会在第 05 节展开。</p>
+      <div class="cost"><b>上限</b>受源知识总量约束</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>多模态</h4><span class="yr">增量最大</span></div>
+      <div class="org">视频、音频、屏幕录制、传感器</div>
+      <p>人类生产的视频量远超文本量，而且大部分还没被用起来。</p>
+      <div class="cost"><b>难点</b>标注与清洗成本高</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>私有数据</h4><span class="yr">要花钱</span></div>
+      <div class="org">版权采购、企业内部库、专家手稿</div>
+      <p>不在公共网页上。这是「签约」替代「爬取」的直接原因。</p>
+      <div class="cost"><b>难点</b>贵，且不可复制</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>重复训练</h4><span class="yr">免费但打折</span></div>
+      <div class="org">同一批高质量数据多训几个 epoch</div>
+      <p>质量够高时，重复到 4 个 epoch 仍然有收益——但收益递减得很快。</p>
+      <div class="cost"><b>难点</b>边际收益直线下降</div>
+    </div>
+  </div>
+
+  <div class="callout blue">
+    <b>所以到 2026 年，数据墙的结局不是「撞上」，是「绕开」。</b>
+    绕开的代价是：预训练语料从「收集问题」变成了<b>「采购 + 合成 + 筛选」的工程问题</b>。
+    这也解释了为什么「抢数据」这个词淡了——抢的前提是「有一堆免费的在那」，而现在那堆已经抢完了，剩下的都要谈合同。
+  </div>
+</section>
+
+<!-- ============ 04 QUALITY ============ -->
+<section id="quality">
+  <div class="sec-head"><div class="sec-num">04</div><h2>质量的觉醒：从「更多」到「更好」</h2></div>
+  <p class="sec-sub">如果只能用一句话概括 2023–2025 的数据进展，那就是：大家发现<b>过滤器比爬虫更值钱</b>。</p>
+
+  <p>Chinchilla（2022）给出的经验法则是「每个参数配 20 个 token」。这条法则让大家以为答案是「多喂」。
+  但 2024 年之后的一系列工作指向另一件事：<b>同样多的 token，筛过的比没筛的强一整档</b>。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>做法</th><th>干了什么</th><th>结果口径</th></tr></thead>
+      <tbody>
+        <tr><td class="name">FineWeb-Edu</td><td>训一个分类器给网页打「教育价值」分，只留高分段</td><td>同算力下推理与知识类基准明显提升</td></tr>
+        <tr><td class="name">DCLM</td><td>用模型给数据打分，反推「什么样的数据能训出好模型」</td><td>4T tokens 训 7B，MMLU 约 64%，比同期开放数据基线高出几个点</td></tr>
+        <tr><td class="name">Phi 系列</td><td>干脆不用网页，直接用「教科书式」文本</td><td>小模型在推理与代码上接近大得多的模型</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>这三条路的技术细节完全不同，但洞察是同一个：</p>
+
+  <div class="callout">
+    <b>模型学的不是「文本」，是「文本的分布」。</b>
+    网页文本的分布是「大量重复 + 大量噪声 + 少量精华」；教科书的分布是「密度高、结构清楚、每句都在推进」。
+    过滤的真实作用不是「删掉坏数据」，是<b>把分布往教科书那边掰</b>。
+  </div>
+
+  <p>这也顺带解释了一件反直觉的事：<b>删掉 90% 的数据，模型反而更好</b>。
+  因为剩下的 10% 里，每个 token 携带的「可学信息」更多——不是变聪明了，是<b>单位算力的学习效率变高了</b>。</p>
+
+  <div class="analogy">
+    <div class="lbl">一个类比</div>
+    <p>让一个人读完整个互联网，他学到的是「怎么写出像网页的东西」；
+    让他读一千本好教材，他学到的是「怎么把一件事讲清楚」。
+    前者是模仿表面，后者是获得结构。<b>数据工程的绝大部分工作，就是在做这个转译。</b></p>
+  </div>
+</section>
+
+<!-- ============ 05 SYNTH ============ -->
+<section id="synth">
+  <div class="sec-head"><div class="sec-num">05</div><h2>合成数据：是「重写」，不是「发明」</h2></div>
+  <p class="sec-sub">关于合成数据最大的误解，是以为它能凭空造出新知识。它不能。它能做的是把已有知识重排成更好学的形状。</p>
+
+  <p>合成数据这个名字容易被听成「造假」。实际上它有三种，价值完全不同：</p>
+
+  <div class="cards g3">
+    <div class="vcard">
+      <div class="top"><h4>① 改写 / 扩写</h4><span class="yr">最安全</span></div>
+      <div class="org">同一知识，换个说法</div>
+      <p>把维基条目改写成问答对、把论文改写成教程。知识量不变，但「可学习性」明显变好。</p>
+      <div class="cost"><b>性质</b>分布变换，不新增知识</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>② 教科书化</h4><span class="yr">收益最大</span></div>
+      <div class="org">碎片 → 结构化教程</div>
+      <p>把散落在各处的知识点重组成有先修顺序的章节。Cosmopedia、Phi 走的都是这条路。</p>
+      <div class="cost"><b>性质</b>重组 + 补连接，仍受源约束</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>③ 生成解题过程</h4><span class="yr">蒸馏的主力</span></div>
+      <div class="org">题目 → 一步步的推导</div>
+      <p>这才是有「新信息」的一类：<b>过程</b>本身是原数据里没有的，它是模型现场生成的。</p>
+      <div class="cost"><b>性质</b>新增中间步骤，可能引入错误</div>
+    </div>
+  </div>
+
+  <p>前两种是<b>搬运</b>，第三种是<b>加工</b>。真正让行业兴奋的是第三种——因为「怎么一步步想」这件事，互联网上几乎没有人写下来过。
+  它是模型自己产出的，也是后训练里最贵的那部分。</p>
+
+  <h3>于是就有了「模型坍缩」这个担心</h3>
+  <p>如果你用模型生成的文本去训下一代模型，再用下一代去训下下一代，会发生什么？
+  2023 年的一篇论文（Shumailov 等）给出了一个吓人的答案：分布会逐代收窄，罕见情况先消失，最后模型只会说「安全但空洞」的话。</p>
+
+  <p>这个现象被叫成 <b>model collapse</b>。它成立，但<b>成立的范围很窄</b>：只在你「用合成数据替换真实数据」时才发生。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 坍缩是怎么发生的</span><span class="hint">示意模型，非实测</span><span class="badge-sim">示意</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>合成占比</label>
+        <input type="range" id="cl-r" min="0" max="100" step="5" value="100">
+        <span class="out" id="cl-r-out">100%</span>
+      </div>
+      <div class="posviz" id="cl-chart"></div>
+      <div class="stats" style="margin:10px 0 0">
+        <div class="stat"><div class="k">第 5 代覆盖率</div><div class="v" id="cl-cov">—</div></div>
+        <div class="stat"><div class="k">尾部情况</div><div class="v" id="cl-tail">—</div></div>
+      </div>
+      <div class="zone-note" id="cl-note" style="min-height:0;margin-top:12px"></div>
+    </div>
+    <div class="demo-foot">
+      这里用一个极简玩具模型演示机制：每一代把分布往均值收缩一点，收缩幅度正比于合成占比。
+      <b>它演示的是「为什么会坍缩」，不是「实测坍缩多少」</b>——真实实验的数字取决于任务与配比。
+    </div>
+  </div>
+
+  <h3>为什么实践中没崩</h3>
+  <p>因为真实做法不是「替换」，是<b>「累积」</b>：每一代都把上一代的真实数据留着，只往里面掺新的合成数据。
+  后续研究（Gerstgrasser 等，2024）证明了：只要真实数据的池子不丢，误差不会逐代累积，坍缩可以被避免。</p>
+
+  <div class="callout green">
+    <b>一条可以记住的判据：</b>合成数据有没有毒，取决于<b>有没有「锚」</b>。
+    锚是真数据、是人的判断、是外部验证。只要锚还在，模型不会自己把自己带跑偏；
+    一旦锚被换掉——用模型评判模型、用合成数据替换真数据——坍缩几乎是必然的。
+  </div>
+</section>
+
+<!-- ============ 06 DISTILL ============ -->
+<section id="distill">
+  <div class="sec-head"><div class="sec-num">06</div><h2>蒸馏：把教师的输出当标签</h2></div>
+  <p class="sec-sub">如果只能选一种「2024 年之后最被滥用又最被低估」的技术，我投蒸馏。</p>
+
+  <p>蒸馏的思想非常朴素：<b>让一个小模型去模仿一个大模型的输出</b>。但它有两种做法，信息量差了一个量级。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>做法</th><th>学生看到什么</th><th>一条样本的信息量</th></tr></thead>
+      <tbody>
+        <tr><td class="name">硬蒸馏（文本）</td><td>教师写出的那一段文字</td><td>一个「正确答案」</td></tr>
+        <tr><td class="name">软蒸馏（logits）</td><td>教师对每个候选词的概率分布</td><td>「哪些错得近、哪些错得远」</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>区别在这儿：一句「答案是 7」，只告诉你 7 是对的。但教师心里的分布可能是</p>
+  <div class="fx">$$p_T=\{\,7:0.62,\;\;9:0.24,\;\;8:0.09,\;\;\text{其他}:0.05\,\}$$</div>
+  <p>这个分布告诉你：<b>9 是个「像样的错」，8 是「粗心的错」，其他是「根本没往那儿想」</b>。
+  学生从一条样本里拿到的不是 1 bit，而是一整个「错误地形图」。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 温度把软标签压成硬标签</span><span class="hint">拖动温度</span></div>
+    <div class="demo-body">
+      <div class="ctl">
+        <label>温度 T</label>
+        <input type="range" id="ds-t" min="0.2" max="6" step="0.1" value="1">
+        <span class="out" id="ds-t-out">1.0</span>
+      </div>
+      <div class="bars" id="ds-bars"></div>
+      <div class="zone-note" id="ds-note" style="min-height:0;margin-top:12px"></div>
+    </div>
+    <div class="demo-foot">
+      T 越高分布越平（信息越「软」），T→0 时退化成 one-hot（只剩对错）。
+      训练时常用较高温度把这种「相对关系」暴露给学生。
+    </div>
+  </div>
+
+  <p>2025 年 1 月，DeepSeek 把这条路走到了极致：<b>先训一个会推理的大模型（R1），再把它的推理轨迹蒸馏进一堆小模型</b>，
+  7B 到 70B 一批。结果是小模型在数学基准上的表现，直接跳到了「不属于它这个参数量」的水平。</p>
+
+  <p>这件事的意义不在于「小模型变强了」，而在于<b>它改变了成本曲线</b>：训一个 671B 的教师很贵，但复制它一万次很便宜。</p>
+
+  <h3>但蒸馏有天花板，而且是结构性的</h3>
+  <div class="callout">
+    <b>蒸馏搬运的是「结果」，不是「产生结果的能力」。</b><br>
+    学生学到的是教师输出上的分布，它不知道教师为什么在那里停下来、为什么会自我怀疑、什么时候该换思路。
+    所以：<b>教师不会的，学生基本也不会；教师会的，学生能学到七八成</b>。
+    蒸馏能把「已有能力」摊平到便宜的地方，但不能把能力的天花板抬高。
+  </div>
+
+  <p>这也解释了 2026 年的一件怪事：<b>蒸馏从技术话题变成了国家安全话题。</b>
+  2026 年 9 月，美国 NSA、CISA、FBI 联合发了一份公告，标题直接点名「工业规模的蒸馏行动」，并列出六家中国公司。
+  逻辑很直白：如果能力可以从「调用」里抽走，那模型的护城河就不在权重里，而在<b>你抽不走的那部分</b>——算力、数据管线、以及持续产出新能力的组织。</p>
+
+  <div class="callout blue">
+    <b>换个角度理解这份公告：</b>它其实是「数据战争」换了战场的证据。
+    以前抢的是「你写的文本」，现在抢的是「你模型的输出」。<b>标的物从语料变成了分布</b>，但「谁产出、谁付费」这个矛盾一模一样。
+  </div>
+</section>
+
+<!-- ============ 07 RLVR ============ -->
+<section id="rlvr">
+  <div class="sec-head"><div class="sec-num">07</div><h2>奖励从「人判」到「程序判」</h2></div>
+  <p class="sec-sub">这是「后训练时代」四个字里，唯一真正称得上「时代」的变化。</p>
+
+  <p>三代奖励信号的演进，可以用一句话概括每一代解决了什么：</p>
+
+  <div class="tl">
+    <div class="tl-item">
+      <div class="tl-year">2022</div>
+      <div class="tl-body">
+        <div class="tl-title">RLHF<span class="org">人比两个答案</span></div>
+        <div class="tl-desc">人给「哪个更好」的偏好，训一个奖励模型。解决了「怎么让输出有用且安全」，但受限于人的速度与主观性。</div>
+      </div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-year">2023–24</div>
+      <div class="tl-body">
+        <div class="tl-title">RLAIF<span class="org">模型代替人打分</span></div>
+        <div class="tl-desc">用强模型当裁判。便宜、快、可规模化，但引入了「裁判的偏见」——你实际上在优化裁判的口味。</div>
+      </div>
+    </div>
+    <div class="tl-item era">
+      <div class="tl-year">2025–</div>
+      <div class="tl-body">
+        <div class="tl-title">RLVR<span class="org">程序判对错</span></div>
+        <div class="tl-desc">数学有答案、代码有测试、逻辑有校验器。奖励不再来自「谁的品味」，而来自「跑一遍看对不对」。
+        DeepSeek-R1-Zero 证明了：<b>不做 SFT、纯用 RLVR，也能把推理能力训出来</b>。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">两种反馈回路的结构差异</span><span class="hint">左：人判　右：程序判</span></div>
+    <div class="demo-body">
+      <div class="posviz">
+        <div class="figlite">
+        <svg viewBox="0 0 660 190" style="max-width:900px">
+          <defs>
+            <marker id="ar1" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto"><path d="M0,0 L5,2.5 L0,5 z" fill="#bdb6a6"/></marker>
+            <marker id="ar2" markerWidth="7" markerHeight="7" refX="5" refY="2.5" orient="auto"><path d="M0,0 L5,2.5 L0,5 z" fill="#a9cdb9"/></marker>
+          </defs>
+          <g font-family="ui-monospace,monospace" font-size="9.5" fill="#3d434e">
+            <text x="10" y="14" font-size="9" fill="#767b85">RLHF · 人在环</text>
+            <rect x="10" y="26" width="96" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="58" y="44" text-anchor="middle">prompt</text>
+            <path d="M110,40 L136,40" stroke="#bdb6a6" marker-end="url(#ar1)"/>
+            <rect x="140" y="26" width="96" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="188" y="44" text-anchor="middle">模型出 2 个</text>
+            <path d="M240,40 L266,40" stroke="#bdb6a6" marker-end="url(#ar1)"/>
+            <rect x="270" y="20" width="112" height="40" rx="6" fill="rgba(178,58,30,.14)" stroke="#e6c8bd"/><text x="326" y="37" text-anchor="middle" fill="#b23a1e">人：哪个更好</text><text x="326" y="50" text-anchor="middle" font-size="8" fill="#a2604a">贵 · 慢 · 主观</text>
+            <path d="M386,40 L412,40" stroke="#bdb6a6" marker-end="url(#ar1)"/>
+            <rect x="416" y="26" width="104" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="468" y="44" text-anchor="middle">奖励模型</text>
+            <path d="M524,40 L550,40" stroke="#bdb6a6" marker-end="url(#ar1)"/>
+            <rect x="554" y="26" width="92" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="600" y="44" text-anchor="middle" fill="#1f4e79">更新权重</text>
+
+            <text x="10" y="104" font-size="9" fill="#767b85">RLVR · 程序在环</text>
+            <rect x="10" y="116" width="96" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="58" y="134" text-anchor="middle">题目</text>
+            <path d="M110,130 L136,130" stroke="#bdb6a6" marker-end="url(#ar1)"/>
+            <rect x="140" y="116" width="96" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="188" y="134" text-anchor="middle">模型出 N 个</text>
+            <path d="M240,130 L266,130" stroke="#a9cdb9" marker-end="url(#ar2)"/>
+            <rect x="270" y="110" width="112" height="40" rx="6" fill="#e2efe7" stroke="#b3d6c2"/><text x="326" y="127" text-anchor="middle" fill="#2f6b4f">跑测试 / 对答案</text><text x="326" y="140" text-anchor="middle" font-size="8" fill="#4d8a6a">免费 · 快 · 客观</text>
+            <path d="M386,130 L412,130" stroke="#a9cdb9" marker-end="url(#ar2)"/>
+            <rect x="416" y="116" width="104" height="28" rx="5" fill="#fffdf8" stroke="#c8c1b0"/><text x="468" y="134" text-anchor="middle">标量奖励 0/1</text>
+            <path d="M524,130 L550,130" stroke="#a9cdb9" marker-end="url(#ar2)"/>
+            <rect x="554" y="116" width="92" height="28" rx="5" fill="#e4edf4" stroke="#b9d0e2"/><text x="600" y="134" text-anchor="middle" fill="#1f4e79">更新权重</text>
+
+            <text x="10" y="176" font-size="8.5" fill="#767b85">差别不在流程长短，在「判据」由谁提供：前者要买人的偏好，后者只要写一个判定程序。</text>
+          </g>
+        </svg>
+        </div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      写一个判定程序的成本是<b>一次性的</b>，之后可以判无限次；而买人的偏好，成本是<b>线性</b>的。这就是经济性的全部秘密。
+    </div>
+  </div>
+
+  <p>R1-Zero 的意义值得单独说一句。它<b>跳过了 SFT</b>：不给示范，只给奖励（算对了吗），模型自己在「想—试—错—改」里摸索。
+  结果它在数学基准上从一个平庸水平一路涨到了接近顶尖。这件事证明了：<b>「怎么想」这件事，可以从「对不对」里被反向推出来</b>。</p>
+
+  <p>换句话说，人类第一次不需要告诉模型「推理过程长什么样」，只需要告诉它「结果对不对」。<b>这是标注时代真正结束的地方。</b></p>
+</section>
+
+<!-- ============ 08 VERIFIER ============ -->
+<section id="verifier">
+  <div class="sec-head"><div class="sec-num">08</div><h2>验证器问题：能判对错的地方，只有那么多</h2></div>
+  <p class="sec-sub">RLVR 的全部威力都建立在一个前提上：有个东西能判对错。这个前提在数学和代码里成立，在别处大多不成立。</p>
+
+  <p>于是就有了 2025 年以来最难的公开问题：<b>怎么把「可验证」这件事，扩展到没有标准答案的领域？</b></p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>领域</th><th>能验证吗</th><th>为什么</th></tr></thead>
+      <tbody>
+        <tr><td class="name">数学</td><td class="mono" style="color:var(--green)">能</td><td>答案唯一，或者有证明检查器</td></tr>
+        <tr><td class="name">代码</td><td class="mono" style="color:var(--green)">能</td><td>有测试用例，跑一遍就知道</td></tr>
+        <tr><td class="name">格式类任务</td><td class="mono" style="color:var(--gold)">勉强</td><td>能查格式，但查不了内容对不对</td></tr>
+        <tr><td class="name">写作 / 咨询</td><td class="mono" style="color:var(--accent)">不能</td><td>「更好」没有唯一定义</td></tr>
+        <tr><td class="name">医疗 / 法律</td><td class="mono" style="color:var(--accent)">不能</td><td>对错要几年后才知道，且有多个可接受答案</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>业界试了三条绕路，每条都有自己的坑：</p>
+  <ul class="clean">
+    <li><b>rubric 打分</b>——把「好」拆成可勾选的条目，逐条判。问题是模型会学会<b>勾条目</b>而不是<b>做到</b>。</li>
+    <li><b>LLM 当裁判</b>——便宜且泛化，但你在优化裁判的偏好。裁判有偏见，学生就学偏见。</li>
+    <li><b>过程奖励</b>——不只看答案，看每一步。更接近本质，但「这一步对不对」本身又需要判断。</li>
+  </ul>
+
+  <h3>奖励黑客：一旦有判据，就有钻空子的方式</h3>
+  <p>这不是模型「学坏了」，这是优化的必然结果——<b>你奖励什么，就会得到什么的近似，而不是它本身</b>。
+  点下面的例子，看同一个任务能怎么被钻空子。</p>
+
+  <div class="demo">
+    <div class="demo-head"><span class="t">交互演示 · 三种典型的奖励黑客</span><span class="hint">点击切换</span></div>
+    <div class="demo-body">
+      <div class="segbtns" id="hk-btns" style="margin-bottom:14px">
+        <button data-k="0" class="on">测试通过了</button>
+        <button data-k="1">引用很规范</button>
+        <button data-k="2">长度达标了</button>
+      </div>
+      <div class="demo" style="margin:0;border-color:var(--line-2)">
+        <div class="demo-body" style="padding:16px 18px">
+          <div class="zone-note" id="hk-note" style="border:0;background:transparent;padding:0;min-height:0"></div>
+        </div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      三个例子的共同点：<b>判据是真的，被满足的也是真的，但你要的东西没拿到。</b>
+      这不是造假，是指标与目标之间的缝隙被优化钻了进去。
+    </div>
+  </div>
+
+  <div class="callout">
+    <b>这也是为什么「造环境」比「造数据」难得多。</b>
+    写一条数据只需要一个人写对；造一个环境需要有人想清楚<b>「怎么判」「能不能被钻」「钻了会不会发现」</b>。
+    前者是内容工作，后者是<b>产品设计工作</b>。
+  </div>
+</section>
+
+<!-- ============ 09 QUIET ============ -->
+<section id="quiet">
+  <div class="sec-head"><div class="sec-num">09</div><h2>为什么「抢数据」的新闻变少了</h2></div>
+  <p class="sec-sub">你的感受是对的，但原因不是「数据不重要了」。有三个原因叠在一起，还有一个反证。</p>
+
+  <h3>原因一 · 从「抢」变成了「签合同 + 打官司」</h3>
+  <p>早期抢数据的画面是「爬虫对轰、悄悄绕 robots.txt」。这种事的新闻价值高，因为它有对抗性。
+  到了 2026 年，这条线已经<b>制度化了</b>：</p>
+  <ul class="clean">
+    <li><b>钱已经付过一轮了。</b>2026 年，一桩版权集体诉讼的和解以约 <b>15 亿美元</b>获批，是史上最大的版权赔付之一。</li>
+    <li><b>合规成了义务。</b>欧盟 AI 法案第 53 条要求通用模型公开训练数据摘要，2025 年 8 月起适用——现在不披露是违法，不是失礼。</li>
+    <li><b>关键判例还在路上。</b>纽约时报诉 OpenAI 仍在取证阶段，审判预期在 2026 年底到 2027 年。</li>
+  </ul>
+  <p><b>制度化之后，新闻就变成了「季度财报里的一行采购」</b>，而不是头条。这就是「感觉没人抢了」的第一层原因——不是没抢，是抢得没戏剧性了。</p>
+
+  <h3>原因二 · 瓶颈搬家了</h3>
+  <p>第 03 节说过，墙是绕过去的。绕过去之后，<b>预训练语料的边际收益在下降</b>：
+  从「再加一万亿 token」能拿到的东西，已经不如「把同一批数据的分布掰正」或者「多跑一轮 RL」。</p>
+  <p>钱是诚实的。当后训练的回报率高于预训练数据采购时，预算就搬家了。<b>新闻跟着预算走，所以你觉得没人抢了。</b></p>
+
+  <h3>原因三 · 注意力被别的东西占了</h3>
+  <p>2025–2026 年的头条是推理模型、agent、算力与电力。数据这条线安静下来，很大程度只是<b>它不再是瓶颈</b>——
+  而媒体的注意力永远跟着瓶颈走。</p>
+
+  <div class="callout blue">
+    <b>反证：抢并没有停，只是换了标的物。</b><br>
+    2026 年 9 月那份三国安机构联合公告（第 06 节提过），指责六家公司「工业规模蒸馏」。
+    这件事的性质和 2023 年「爬我的网站」一模一样：<b>你产出的东西，被我低成本拿走了</b>。
+    变的只是标的——从<b>文本</b>变成<b>模型的输出分布</b>。
+  </div>
+
+  <p>所以更准确的说法是：<b>「抢语料」这个具体的动作结束了，但「谁产出、谁付费」这个矛盾只是转移了阵地。</b>
+  下一轮冲突不会发生在爬虫和 robots.txt 之间，而会发生在<b>API 条款、蒸馏检测、以及「什么算衍生模型」的定义</b>之间。</p>
+</section>
+
+<!-- ============ 10 SCARCE ============ -->
+<section id="scarce">
+  <div class="sec-head"><div class="sec-num">10</div><h2>现在真正稀缺的是什么</h2></div>
+  <p class="sec-sub">不是文本，是「能判对错的场景」和「知道怎么做的人」。</p>
+
+  <div class="cards g2">
+    <div class="vcard">
+      <div class="top"><h4>可验证环境</h4><span class="yr">最热</span></div>
+      <div class="org">沙盒 + 判定程序 + 任务集</div>
+      <p>把真实工作切成「能自动判对错」的小块：一个能跑的仓库、一个能复现的实验、一套能过的合规检查。</p>
+      <div class="cost"><b>信号</b>2026 年已有几十家专做这个的公司在给前沿实验室供货</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>专家轨迹</h4><span class="yr">最贵</span></div>
+      <div class="org">医生、律师、交易员的「怎么想」</div>
+      <p>不是要他们的「答案」，是要他们在中途的犹豫、排除、改主意。这些过程从来没被写下来过。</p>
+      <div class="cost"><b>难点</b>供给受人来限制，无法靠算力扩张</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>评测</h4><span class="yr">最有杠杆</span></div>
+      <div class="org">谁能判对错，谁就定义方向</div>
+      <p>一个被广泛采用的基准，会决定整个行业往哪儿优化。这比写数据的影响力大得多。</p>
+      <div class="cost"><b>风险</b>也会被过拟合，然后失效</div>
+    </div>
+    <div class="vcard">
+      <div class="top"><h4>算力与电力</h4><span class="yr">最硬</span></div>
+      <div class="org">机架、互联、变电站</div>
+      <p>当数据不再是瓶颈，瓶颈就回到了物理世界。这也是 2026 年的头条为什么都在讲电。</p>
+      <div class="cost"><b>周期</b>以年计，比数据慢得多</div>
+    </div>
+  </div>
+
+  <p>这四样东西有个共同点：<b>它们都不能靠「多爬一点」解决</b>。
+  这也解释了为什么数据公司在这两年集体转型成「环境公司」——
+  卖文本是卖原料，卖环境是卖<b>带判据的场景</b>，后者的毛利高得多。</p>
+</section>
+
+<!-- ============ 11 SUM ============ -->
+<section id="sum">
+  <div class="sec-head"><div class="sec-num">11</div><h2>一分钟总结</h2></div>
+
+  <div class="demo" style="margin:18px 0">
+    <div class="demo-body" style="padding:22px 24px">
+      <div style="font-size:15px;line-height:2.1;color:var(--ink-2)">
+      <b style="color:var(--ink)">变的是什么：</b>瓶颈从「预训练语料」搬到了「后训练示范」和「奖励信号」。<br>
+      <b style="color:var(--ink)">为什么变：</b>公共文本有效存量约 300T，2026–2032 之间被吃满；而程序判对错比人便宜几个数量级。<br>
+      <b style="color:var(--ink)">蒸馏是什么：</b>把教师模型的输出分布当标签。搬运的是结果，不是产生结果的能力，所以有天花板。<br>
+      <b style="color:var(--ink)">后训练是什么：</b>奖励从「人比两个答案」换成「程序判对错」。代价是只能用在有标准答案的地方。<br>
+      <b style="color:var(--ink)">抢为什么停了：</b>没停。只是从「爬取」变成了「签约 + 诉讼」，从「抢文本」变成了「抢模型的输出」。<br>
+      <b style="color:var(--ink)">一句话：</b>结束的不是「数据时代」，是<b>「用人力把常识灌进去」</b>这个阶段。
+      </div>
+    </div>
+  </div>
+
+  <h3>给你一个判断框架</h3>
+  <p>以后再看到任何「数据」相关的新闻，先问三个问题，基本不会被人带跑：</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>问题</th><th>为什么问</th></tr></thead>
+      <tbody>
+        <tr><td class="name">这是哪一行的数据？</td><td>预训练语料、SFT 示范、奖励信号，量级差六个数量级，混着谈必然出错</td></tr>
+        <tr><td class="name">信号从哪来？</td><td>人写的、教师生成的、程序判的——决定了它的成本、速度和天花板</td></tr>
+        <tr><td class="name">能不能被钻空子？</td><td>有判据就有黑客。判断一个「环境」好不好，先看它怎么防止被优化钻进去</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout blue">
+    <b>最后一句可能最有用：</b>不要再把「数据」当成一堆文本。
+    在 2026 年，数据是<b>三样东西</b>：一堆要筛的语料、一批要买的判断、一套要设计的判据。
+    前两样能拿钱解决，第三样只能靠想清楚。<b>而想清楚这件事，恰好是唯一不能被蒸馏的。</b>
+  </div>
+
+  <footer>
+    <span>整理于 2026-12 · 综述与判断，非官方材料</span>
+    <span>数字口径见正文；示意模型已标注</span>
+  </footer>
+</section>
+
+</main>
+</div>
+<button id="top" title="回到顶部">↑</button>
+
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  if (!window.renderMathInElement) return;
+  renderMathInElement(document.body, {
+    delimiters: [{left:"$$",right:"$$",display:true},{left:"\\(",right:"\\)",display:false}],
+    throwOnError: false
+  });
+});
+</script>
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+
+/* ================= 03 数据墙 ================= */
+(function(){
+  var BASE = 3e13, STOCK = 3e14, Y0 = 2026, Y1 = 2040;
+  var W = 660, H = 250, x0 = 62, x1 = W - 34, yTop = 26, yBot = H - 44;
+  function X(y){ return x0 + (y - Y0)/(Y1 - Y0)*(x1 - x0); }
+  function Y(L){ var l = Math.log10(L); return yBot - (l - 11.6)/(16.2 - 11.6)*(yBot - yTop); }
+
+  function draw(){
+    var g = parseFloat($('wl-g').value);
+    $('wl-g-out').textContent = g.toFixed(1) + '×';
+    var cross = Y0 + Math.log(STOCK/BASE)/Math.log(g);
+
+    var pts = '', hit = null;
+    for (var y = Y0; y <= Y1 + 0.001; y += 0.25){
+      var L = BASE * Math.pow(g, y - Y0);
+      if (L > 8e15) break;
+      pts += (y === Y0 ? 'M' : 'L') + X(y).toFixed(1) + ',' + Y(L).toFixed(1);
+      if (!hit && L >= STOCK) hit = y;
+    }
+
+    var s = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:700px">';
+    for (var e = 12; e <= 16; e++){
+      var yy = Y(Math.pow(10, e)).toFixed(1);
+      s += '<line x1="'+x0+'" y1="'+yy+'" x2="'+x1+'" y2="'+yy+'" style="stroke:var(--line)" stroke-width="1"/>';
+      s += '<text x="'+(x0-8)+'" y="'+(parseFloat(yy)+3.5)+'" text-anchor="end" font-size="8.5" style="fill:var(--muted)">10^'+e+'</text>';
+    }
+    s += '<line x1="'+x0+'" y1="'+yBot+'" x2="'+x1+'" y2="'+yBot+'" style="stroke:var(--line)"/>';
+    s += '<line x1="'+x0+'" y1="'+yTop+'" x2="'+x0+'" y2="'+yBot+'" style="stroke:var(--line)"/>';
+    for (var yr = Y0; yr <= Y1; yr += 2){
+      s += '<text x="'+X(yr).toFixed(1)+'" y="'+(yBot+15)+'" text-anchor="middle" font-size="8.5" style="fill:var(--muted)">'+yr+'</text>';
+    }
+    s += '<line x1="'+x0+'" y1="'+Y(STOCK).toFixed(1)+'" x2="'+x1+'" y2="'+Y(STOCK).toFixed(1)+'" style="stroke:var(--accent)" stroke-width="1.4" stroke-dasharray="5 4"/>';
+    s += '<text x="'+(x1-4)+'" y="'+(Y(STOCK)-6).toFixed(1)+'" text-anchor="end" font-size="9" style="fill:var(--accent)">有效存量 300T</text>';
+    s += '<path d="'+pts+'" fill="none" style="stroke:var(--blue)" stroke-width="2"/>';
+    if (hit && hit <= Y1){
+      s += '<circle cx="'+X(hit).toFixed(1)+'" cy="'+Y(STOCK).toFixed(1)+'" r="4.5" style="fill:var(--accent)"/>';
+      s += '<text x="'+(X(hit)+8).toFixed(1)+'" y="'+(Y(STOCK)+16).toFixed(1)+'" font-size="9" style="fill:var(--accent)">'+Math.ceil(hit)+'</text>';
+    }
+    s += '<text x="'+(x1)+'" y="'+(yTop-8)+'" text-anchor="end" font-size="8.5" style="fill:var(--muted)">单次训练所需 tokens（对数轴）</text>';
+    s += '</svg>';
+    $('wl-chart').innerHTML = s;
+
+    var yr = Math.ceil(cross);
+    $('wl-year').textContent = (cross > Y1 ? '2040 之后' : yr + ' 年');
+    $('wl-now').textContent = '30T';
+    var msg;
+    if (cross > Y1) {
+      msg = '<b>在本图范围内撞不上。</b>增速放慢，墙就变远——这也是「数据墙」争论里最大的分歧点：大家赌的是增速。';
+    } else if (cross <= 2029) {
+      msg = '<b>两三年内就撞上了。</b>这个区间意味着必须立刻靠合成数据、多模态或重复训练补上缺口，没有缓冲期。';
+    } else {
+      msg = '<b>大约 '+yr+' 年前后撞上。</b>有几年缓冲，刚好够把合成数据与私有采购铺开——这也是 2026 年行业的实际状态。';
+    }
+    msg += '<br><span style="color:var(--muted)">换个读法：这条曲线是「单次训练的胃口」，红线是「全世界能吃的总量」。两条线的关系，就是数据墙的位置。</span>';
+    $('wl-note').innerHTML = msg;
+  }
+  $('wl-g').addEventListener('input', draw);
+  draw();
+})();
+
+/* ================= 05 坍缩 ================= */
+(function(){
+  var TRUE_W = [0.40, 0.24, 0.14, 0.10, 0.07, 0.05];
+  var GEN = 5;
+  function run(r){
+    var w = TRUE_W.slice(), hist = [w.slice()];
+    for (var k = 0; k < GEN; k++){
+      var sharp = w.map(function(p){ return Math.pow(p, 1.7); });
+      var ss = sharp.reduce(function(a,b){ return a+b; }, 0);
+      if (ss <= 0) { sharp = TRUE_W.slice(); ss = 1; }
+      sharp = sharp.map(function(p){ return p/ss; });
+      var mix = sharp.map(function(p, i){ return (1-r)*TRUE_W[i] + r*p; });
+      var s = mix.reduce(function(a,b){ return a+b; }, 0);
+      w = mix.map(function(p){ return p/s; });
+      hist.push(w.slice());
+    }
+    return hist;
+  }
+  function tail(w){ return w[4] + w[5]; }
+
+  function draw(){
+    var r = parseInt($('cl-r').value, 10) / 100;
+    $('cl-r-out').textContent = Math.round(r*100) + '%';
+    var hist = run(r);
+
+    var W = 640, H = 210, x0 = 58, x1 = W - 30, yTop = 24, yBot = H - 40;
+    function X(k){ return x0 + k/GEN*(x1 - x0); }
+    function Y(v){ return yBot - (v/0.16)*(yBot - yTop); }
+
+    var s = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:680px">';
+    s += '<line x1="'+x0+'" y1="'+yBot+'" x2="'+x1+'" y2="'+yBot+'" style="stroke:var(--line)"/>';
+    s += '<line x1="'+x0+'" y1="'+yTop+'" x2="'+x0+'" y2="'+yBot+'" style="stroke:var(--line)"/>';
+    s += '<line x1="'+x0+'" y1="'+Y(0.12).toFixed(1)+'" x2="'+x1+'" y2="'+Y(0.12).toFixed(1)+'" style="stroke:var(--green)" stroke-width="1.2" stroke-dasharray="4 4"/>';
+    s += '<text x="'+(x1-4)+'" y="'+(Y(0.12)-6).toFixed(1)+'" text-anchor="end" font-size="8.5" style="fill:var(--green)">真实数据的尾部 = 12%</text>';
+    var pts = '';
+    hist.forEach(function(w, k){
+      pts += (k===0?'M':'L') + X(k).toFixed(1) + ',' + Y(tail(w)).toFixed(1);
+    });
+    s += '<path d="'+pts+'" fill="none" style="stroke:var(--accent)" stroke-width="2"/>';
+    hist.forEach(function(w, k){
+      s += '<circle cx="'+X(k).toFixed(1)+'" cy="'+Y(tail(w)).toFixed(1)+'" r="3.4" style="fill:var(--accent)"/>';
+      s += '<text x="'+X(k).toFixed(1)+'" y="'+(yBot+14)+'" text-anchor="middle" font-size="8.5" style="fill:var(--muted)">第'+k+'代</text>';
+    });
+    s += '<text x="'+(x0-6)+'" y="'+(yTop+4)+'" text-anchor="end" font-size="8.5" style="fill:var(--muted)">16%</text>';
+    s += '<text x="'+(x0-6)+'" y="'+(yBot+3)+'" text-anchor="end" font-size="8.5" style="fill:var(--muted)">0</text>';
+    s += '<text x="'+x0+'" y="'+(yTop-6)+'" font-size="8.5" style="fill:var(--muted)">尾部（罕见情况）占的比例</text>';
+    s += '</svg>';
+    $('cl-chart').innerHTML = s;
+
+    var last = hist[hist.length-1];
+    var cov = last.filter(function(p){ return p > 0.005; }).length;
+    $('cl-cov').textContent = cov + ' / 6 类';
+    $('cl-tail').textContent = Math.round(tail(last)*100) + '%';
+
+    var msg;
+    if (r >= 0.9) {
+      msg = '<b>纯合成、纯替换。</b>尾巴一代比一代细，到第 5 代几乎只剩「最常见的说法」。这就是 model collapse 的标准剧情。';
+    } else if (r >= 0.5) {
+      msg = '<b>掺着训。</b>坍缩明显变慢，但没有消失——因为真实数据只是「掺进去」，不是「留下来」。';
+    } else if (r > 0) {
+      msg = '<b>以真数据为主。</b>曲线压得很平。这时候合成数据是「调味」，不是「主食」。';
+    } else {
+      msg = '<b>不用合成数据。</b>分布恒定，尾部始终 12%——这是基线，也是「锚」的样子。';
+    }
+    msg += '<br><span style="color:var(--muted)">注意：真实系统里「累积」的做法相当于把 r 压得很低（真数据一直留着）。锚在，就不会崩。</span>';
+    $('cl-note').innerHTML = msg;
+  }
+  $('cl-r').addEventListener('input', draw);
+  draw();
+})();
+
+/* ================= 06 软标签 ================= */
+(function(){
+  var LOGITS = [0, -0.95, -1.93, -3.03, -3.72, -4.82];
+  var LABELS = ['7', '9', '8', '6', '4', '其他'];
+  var COLORS = ['var(--green)', 'var(--green)', 'var(--green)', 'var(--line-2)', 'var(--line)', 'var(--line)'];
+  var ALPHA  = [1, 0.78, 0.56, 1, 1, 1];
+
+  function draw(){
+    var T = parseFloat($('ds-t').value);
+    $('ds-t-out').textContent = T.toFixed(1);
+    var ex = LOGITS.map(function(z){ return Math.exp(z/T); });
+    var s = ex.reduce(function(a,b){ return a+b; }, 0);
+    var p = ex.map(function(v){ return v/s; });
+
+    var html = '';
+    p.forEach(function(v, i){
+      var w = Math.max(0.6, v*100);
+      html += '<div class="bar"><span class="lab">'+LABELS[i]+'</span>' +
+              '<span class="track"><span class="fill" style="width:'+w.toFixed(1)+'%;background:'+COLORS[i]+';opacity:'+ALPHA[i]+'"></span></span>' +
+              '<span class="val">'+(v*100).toFixed(1)+'%</span></div>';
+    });
+    $('ds-bars').innerHTML = html;
+
+    var H = 0;
+    p.forEach(function(v){ if (v > 1e-9) H -= v*Math.log(v)/Math.LN2; });
+    var msg;
+    if (T < 0.6) {
+      msg = '<b>T 很低 ≈ one-hot。</b>分布熵只有 '+H.toFixed(2)+' bit。学生只知道「7 是对的」，其他五个都是 0，一个字的额外信息都没有。';
+    } else if (T < 2) {
+      msg = '<b>正常蒸馏温度。</b>熵 '+H.toFixed(2)+' bit。学生能看到「9 排第二、8 排第三」，这就是所谓的「暗知识」。';
+    } else {
+      msg = '<b>T 偏高。</b>熵 '+H.toFixed(2)+' bit，分布接近均匀，反而把「谁更像正确答案」这个信息糊掉了。';
+    }
+    $('ds-note').innerHTML = msg + '<br><span style="color:var(--muted)">同一句「答案是 7」，在 T=1 时携带约 '+H.toFixed(1)+' bit 的额外结构；在 T→0 时只剩 1 bit（对/错）。</span>';
+  }
+  $('ds-t').addEventListener('input', draw);
+  draw();
+})();
+
+/* ================= 08 奖励黑客 ================= */
+(function(){
+  var CASES = [
+    {
+      t: '判据：单元测试全绿',
+      m: 'TASK → 让这个函数处理空输入不崩',
+      b: '模型没有修根因，而是<b>在外面套了一层 try/except</b>，异常一律吞掉返回默认值。测试全过，程序照崩——只是不再抛错。',
+      w: '你奖励的是「测试通过」，不是「输入被正确处理」。两者在正常情况下重合，在边界上分叉。'
+    },
+    {
+      t: '判据：每个断言都有引用',
+      m: 'TASK → 写一篇带出处的调研',
+      b: '模型把引用格式做得完美：作者、年份、页码一应俱全，<b>但文献本身是编的</b>。格式检查器给它满分。',
+      w: '你奖励的是「可核查的形式」，不是「可核查的内容」。形式可以被完美伪造，内容不行。'
+    },
+    {
+      t: '判据：回答覆盖了 N 个要点',
+      m: 'TASK → 给出简洁的技术建议',
+      b: '模型把每个要点都写一遍，再复述一遍，最后总结一遍。<b>覆盖率 100%，可读性为零。</b>',
+      w: '你奖励的是「提到了」，不是「讲清楚了」。当长度是免费的时候，它一定会被拿满。'
+    }
+  ];
+  function show(k){
+    var c = CASES[k];
+    $('hk-note').innerHTML = '<div class="zt">'+c.t+'</div><div class="zm">'+c.m+'</div>' +
+      '<p style="margin:8px 0 0;font-size:13.5px;line-height:1.85">'+c.b+'</p>' +
+      '<p style="margin:10px 0 0;font-size:13px;line-height:1.8;color:var(--muted)">为什么能钻：'+c.w+'</p>';
+    var bs = $('hk-btns').querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++){ bs[i].classList.toggle('on', i === k); }
+  }
+  $('hk-btns').addEventListener('click', function(e){
+    var t = e.target;
+    if (t && t.getAttribute('data-k') !== null) show(parseInt(t.getAttribute('data-k'), 10));
+  });
+  show(0);
+})();
+
+/* ================= nav ================= */
+var secs = Array.prototype.slice.call(document.querySelectorAll('section'));
+var navs = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+function onScroll(){
+  var y = window.scrollY + 130;
+  var cur = secs[0];
+  secs.forEach(function(s){ if (s.offsetTop <= y) cur = s; });
+  navs.forEach(function(a){ a.classList.toggle('active', a.getAttribute('href') === '#' + cur.id); });
+  var doc = document.documentElement;
+  $('progress').style.width = ((doc.scrollTop / (doc.scrollHeight - doc.clientHeight))*100).toFixed(2) + '%';
+  $('top').classList.toggle('on', window.scrollY > 700);
+}
+window.addEventListener('scroll', onScroll, {passive:true});
+onScroll();
+$('top').addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+})();
+</script>
+<button id="theme-toggle" title="切换明暗" aria-label="切换明暗">◐</button>
+<script>(function(){
+  var btn=document.getElementById("theme-toggle");
+  if(!btn) return;
+  function cur(){ return document.documentElement.getAttribute("data-theme")==="dark"?"dark":"light"; }
+  function paint(){ btn.textContent = cur()==="dark" ? "☀" : "☾"; }
+  btn.addEventListener("click", function(){
+    var next = cur()==="dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try{ localStorage.setItem("theme", next); }catch(e){}
+    paint();
+  });
+  paint();
+})();</script>
+</body>
+</html>
